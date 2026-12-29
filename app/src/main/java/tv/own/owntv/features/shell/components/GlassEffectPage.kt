@@ -1,6 +1,5 @@
 package tv.own.owntv.features.shell.components
 
-import tv.own.owntv.ui.theme.stageTone
 import tv.own.owntv.ui.theme.LocalStagePalette
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +61,8 @@ import tv.own.owntv.ui.stage.stageBackground
 import tv.own.owntv.ui.stage.stageGlass
 import tv.own.owntv.ui.theme.LocalBackground
 import tv.own.owntv.ui.theme.LocalBlurredBackdrop
+import tv.own.owntv.ui.theme.LookOptions
+import tv.own.owntv.ui.theme.PageColour
 import tv.own.owntv.ui.theme.StageColors
 import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.stageAccent
@@ -103,12 +104,12 @@ internal fun GlassBackgroundPage(
     StageFullPage(
         parents = listOf(stringResource(R.string.settings_group_appearance)),
         title = stringResource(R.string.settings_glass_bg_title),
-        count = pluralStringResource(R.plurals.settings_setting_count, 9, 9),
+        count = pluralStringResource(R.plurals.settings_setting_count, 10, 10),
         onBack = onBack,
         modifier = modifier,
         rowsFocus = rowsFocus,
     ) {
-        StageSettingsHeading(stringResource(R.string.settings_bg_background), 6, first = true)
+        StageSettingsHeading(stringResource(R.string.settings_bg_background), 7, first = true)
 
         val styles = listOf(BackgroundStyle.STAGE, BackgroundStyle.PICTURE, BackgroundStyle.PLAIN)
         val styleLabels = listOf(stringResource(R.string.settings_bg_stage), stringResource(R.string.settings_bg_picture), stringResource(R.string.settings_bg_plain))
@@ -122,6 +123,20 @@ internal fun GlassBackgroundPage(
             onClick = { onSetStyle(styles[(styleIndex + 1) % styles.size]) },
             onStep = { d -> onSetStyle(styles[(styleIndex + d).coerceIn(0, styles.lastIndex)]) },
             help = SettingHelp(bgTitle + dotSeparator() + previewTitle, stringResource(R.string.settings_help_bg_background), styleLabels, styleIndex, hints = stepHints, extra = preview),
+        )
+
+        val colours = PageColour.entries
+        val colourLabels = colours.map { stringResource(if (it == PageColour.CHARCOAL) R.string.look_charcoal else R.string.look_royal_blue) }
+        val colourIndex = colours.indexOf(LookOptions.colour)
+        val colourTitle = stringResource(R.string.look_colour)
+        StageSettingRow(
+            icon = OwnTVIcon.PALETTE,
+            title = colourTitle,
+            desc = stringResource(R.string.look_colour_line),
+            value = SettingValue.Segmented(colourLabels, colourIndex),
+            onClick = { LookOptions.chooseColour(colours[(colourIndex + 1) % colours.size]) },
+            onStep = { d -> LookOptions.chooseColour(colours[(colourIndex + d).coerceIn(0, colours.lastIndex)]) },
+            help = SettingHelp(colourTitle + dotSeparator() + previewTitle, stringResource(R.string.look_colour_help), colourLabels, colourIndex, hints = stepHints, extra = preview),
         )
 
         val picTitle = stringResource(R.string.settings_bg_picture)
@@ -284,7 +299,7 @@ private fun GlassBackgroundPreview() {
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(18.mpx))
-                .background(stageTone(Color(0xFF05080A), LocalStagePalette.current.page))
+                .background(LocalStagePalette.current.page)
                 .drawBehind { drawInnerRing(previewRim, 1.mpx.toPx(), 18.mpx.toPx()) },
         ) {
             val scale = maxWidth / 1920.mpx

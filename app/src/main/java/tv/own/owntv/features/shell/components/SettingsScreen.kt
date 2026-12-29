@@ -1803,7 +1803,7 @@ private fun ReminderLeadDialog(settingsVm: SettingsViewModel, onClose: () -> Uni
 /** Chip label for the Navigation row: the chosen rail style. */
 @Composable
 private fun navStyleLabel(style: tv.own.owntv.core.settings.SettingsRepository.NavStyle): String = stringResource(
-    when (style) {
+    if (tv.own.owntv.ui.theme.LookOptions.topMenu) R.string.look_top_menu else when (style) {
         tv.own.owntv.core.settings.SettingsRepository.NavStyle.FLOATING -> R.string.settings_nav_floating
         tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED -> R.string.settings_nav_docked
     },
@@ -2747,9 +2747,9 @@ private fun stageRowExtras(
             else listOfNotNull(weatherPlace.ifBlank { null }, stringResource(if (fahrenheit) R.string.settings_degree_fahrenheit else R.string.settings_degree_celsius)).joinToString(sep),
         )),
         "navigation" to RowExtra(
-            SettingValue.Opens(navStyleLabel(navStyle) + sep + menuLabelsSummary(navStyle, navSize, navWiden)),
-            choices = listOf(stringResource(R.string.settings_nav_floating), stringResource(R.string.settings_nav_docked)),
-            chosen = navStyle.ordinal,
+            SettingValue.Opens(if (tv.own.owntv.ui.theme.LookOptions.topMenu) navStyleLabel(navStyle) else navStyleLabel(navStyle) + sep + menuLabelsSummary(navStyle, navSize, navWiden)),
+            choices = listOf(stringResource(R.string.settings_nav_floating), stringResource(R.string.settings_nav_docked), stringResource(R.string.look_top_menu)),
+            chosen = if (tv.own.owntv.ui.theme.LookOptions.topMenu) 2 else navStyle.ordinal,
             recommended = 1,
         ),
         "live_layout" to RowExtra(

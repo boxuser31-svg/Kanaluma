@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -129,6 +130,8 @@ val StageContentTop = 110.mpx
  */
 @Composable
 fun StageRail(
+    /** Along the top instead of the side ([StageTopMenu]); the rail's state, size and length then do not apply. */
+    top: Boolean,
     state: RailState,
     size: NavSize,
     length: NavLength,
@@ -153,6 +156,16 @@ fun StageRail(
     nowPlaying: NowPlayingRail?,
     onNowPlaying: () -> Unit,
 ) {
+    if (top) {
+        Box(modifier.fillMaxSize()) {
+            StageTopMenu(
+                selected, visibleSections, onSelect, profileName, onSwitchProfile, onPickAvatar, avatarId, avatarPath,
+                selectedItemFocusRequester, contentFocusRequester, enterContent, onFocused, nowPlaying, onNowPlaying,
+                Modifier.align(Alignment.TopStart),
+            )
+        }
+        return
+    }
     val open = (state == RailState.OPEN || state == RailState.PINNED) && size != NavSize.COMPACT
     val counts = size >= NavSize.WIDE
     val details = size == NavSize.EXTRA_WIDE
@@ -161,12 +174,8 @@ fun StageRail(
     val scope = rememberCoroutineScope()
     var hasFocus by remember { mutableStateOf(false) }
     // Search, Settings and More all land on a rail item: Search has its own, Settings lives behind More.
-    val focusSection = when {
-        selected == MainSection.SETTINGS || selected == MainSection.MORE -> MainSection.MORE
-        selected == MainSection.SEARCH || selected in visibleSections -> selected
-        else -> StageRailOrder.firstOrNull { it in visibleSections } ?: MainSection.MORE
-    }
-    val items = StageRailOrder.filter { it == MainSection.SEARCH || it in visibleSections } + MainSection.MORE
+    val focusSection = menuFocusSection(selected, visibleSections)
+    val items = menuItems(visibleSections)
 
     // Slide in from the edge (320 ms, or a snap with animations off) when the rail leaves HIDDEN. A rail
     // that opens from the capsule already on screen widens in place instead: sliding it in from off-screen
@@ -314,6 +323,134 @@ fun StageRail(
             if (full) Spacer(Modifier.weight(1f))
             RailSeparator(shown)
             RailProfile(shown, namesAlpha, profileName, profileLine.takeIf { counts }, avatarId, avatarPath, onSwitchProfile, onPickAvatar)
+        }
+    }
+}
+
+/** The menu's items in order; Search and More are always there. */
+private fun menuItems(visibleSections: Set<MainSection>): List<MainSection> =
+    StageRailOrder.filter { it == MainSection.SEARCH || it in visibleSections } + MainSection.MORE
+
+/** The item focus lands on when the menu is entered. */
+private fun menuFocusSection(selected: MainSection, visibleSections: Set<MainSection>): MainSection = when {
+    selected == MainSection.SETTINGS || selected == MainSection.MORE -> MainSection.MORE
+    selected == MainSection.SEARCH || selected in visibleSections -> selected
+    else -> StageRailOrder.firstOrNull { it in visibleSections } ?: MainSection.MORE
+}
+
+/** How far the content moves down to make room for [StageTopMenu]. */
+val TopMenuReserve = 70.mpx
+
+/**
+ * The menu along the top left, beside the clock: the rail's items as icons, with the name of the focused
+ * one, or of the open section while focus is in the content. Entering it lands on the open section and
+ * ▼ goes back into the content, as ▶ does from the rail.
+ */
+@Composable
+private fun StageTopMenu(
+    selected: MainSection,
+    visibleSections: Set<MainSection>,
+    onSelect: (MainSection) -> Unit,
+    profileName: String,
+    onSwitchProfile: () -> Unit,
+    onPickAvatar: () -> Unit,
+    avatarId: Int,
+    avatarPath: String,
+    selectedItemFocusRequester: FocusRequester,
+    contentFocusRequester: FocusRequester,
+    enterContent: (() -> Boolean)?,
+    onFocused: () -> Unit,
+    nowPlaying: NowPlayingRail?,
+    onNowPlaying: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    var hasFocus by remember { mutableStateOf(false) }
+    val focusSection = menuFocusSection(selected, visibleSections)
+    Row(
+        modifier
+            .padding(start = 48.mpx, top = 22.mpx)
+            .onFocusChanged {
+                val entered = it.hasFocus && !hasFocus
+                hasFocus = it.hasFocus
+                if (it.hasFocus) onFocused()
+                if (entered) scope.launch { runCatching { selectedItemFocusRequester.requestFocus() } }
+            }
+            .onKeyEvent { e ->
+                if (e.key != Key.DirectionDown) return@onKeyEvent false
+                if (e.type == KeyEventType.KeyDown) scope.launch {
+                    if (enterContent?.invoke() != true) runCatching { contentFocusRequester.requestFocus() }
+                }
+                true
+            }
+            .focusGroup()
+            .stageGlass(32.mpx, overContent = true)
+            .padding(6.mpx),
+        horizontalArrangement = Arrangement.spacedBy(4.mpx),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (nowPlaying != null) {
+            TopMenuItem(
+                icon = if (nowPlaying.audioMode) OwnTVIcon.EQ else OwnTVIcon.PLAY,
+                label = stringResource(R.string.shell_now_playing),
+                active = false, menuFocused = hasFocus, accentIcon = true, onClick = onNowPlaying,
+            )
+        }
+        menuItems(visibleSections).forEach { section ->
+            TopMenuItem(
+                icon = section.stageIcon,
+                label = stringResource(section.labelRes),
+                active = section == selected || (section == MainSection.MORE && selected == MainSection.SETTINGS),
+                menuFocused = hasFocus,
+                onClick = { onSelect(section) },
+                modifier = if (section == focusSection) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
+            )
+        }
+        StageSurface(
+            onClick = onSwitchProfile,
+            onLongClick = onPickAvatar,
+            radius = 23.mpx,
+            modifier = Modifier.padding(horizontal = 4.mpx).size(46.mpx),
+            focusStyle = StageFocus.POSTER,
+            contentAlignment = Alignment.Center,
+        ) {
+            RailAvatar(profileName.trim().take(1).uppercase().ifEmpty { "?" }, avatarId = avatarId, imagePath = avatarPath)
+        }
+    }
+}
+
+@Composable
+private fun TopMenuItem(
+    icon: OwnTVIcon,
+    label: String,
+    active: Boolean,
+    menuFocused: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accentIcon: Boolean = false,
+) {
+    val a = stageAccent
+    StageSurface(
+        onClick = onClick,
+        radius = 26.mpx,
+        modifier = modifier.height(52.mpx),
+        idle = if (active) Modifier.background(a.accent.copy(alpha = 0.14f), RoundedCornerShape(26.mpx)) else Modifier,
+        contentAlignment = Alignment.Center,
+    ) { focused ->
+        val tint = when {
+            focused -> a.onAccent
+            active || accentIcon -> a.accent
+            else -> StageColors.NavText
+        }
+        Row(
+            Modifier.padding(horizontal = 13.mpx),
+            horizontalArrangement = Arrangement.spacedBy(10.mpx),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OwnTVIcon(icon, tint, Modifier.size(26.mpx))
+            if (focused || (active && !menuFocused)) {
+                Text(label, style = stageText(20, 700), color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 190.mpx))
+            }
         }
     }
 }

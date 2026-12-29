@@ -230,6 +230,7 @@ val appModule = module {
     single { tv.own.owntv.features.nasbackup.NasBackupStore(get()) }
     single { tv.own.owntv.features.nasbackup.NasUpload(get(), get(), get()) }
     single { tv.own.owntv.features.nasbackup.NasBackup(get(), get(), get(), get(), get(), get(), get()) }
+    single { tv.own.owntv.features.nasbackup.NasFinder(get()) }
     viewModelOf(::NasBackupViewModel)
     viewModelOf(::EpgSourcesViewModel)
     viewModelOf(::ChannelNameCleanupViewModel)

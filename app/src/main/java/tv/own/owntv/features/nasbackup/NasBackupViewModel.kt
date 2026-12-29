@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import tv.own.owntv.R
+import tv.own.owntv.core.download.DownloadDestination
 import tv.own.owntv.core.download.DownloadServer
 import tv.own.owntv.core.download.DownloadServerProfile
 import tv.own.owntv.core.download.DownloadServerProfileStore
@@ -22,9 +23,13 @@ class NasBackupViewModel(
     private val nas: NasBackup,
     private val server: DownloadServer,
     private val servers: DownloadServerProfileStore,
+    private val finder: NasFinder,
+    private val destination: DownloadDestination,
 ) : ViewModel() {
     sealed interface Step {
         data object Servers : Step
+        data class Find(val found: List<FoundNas>, val searching: Boolean) : Step
+        data class SignIn(val nas: FoundNas) : Step
         data class Browse(val server: DownloadServerProfile, val path: List<String>, val folders: List<String>) : Step
         data object Profiles : Step
         data object Password : Step
@@ -42,6 +47,7 @@ class NasBackupViewModel(
     val error = _error.asStateFlow()
     private var restoring = false
     private var work: Job? = null
+    private var found: List<FoundNas> = emptyList()
 
     fun setUp() { restoring = false; go(Step.Servers) }
 
@@ -53,6 +59,34 @@ class NasBackupViewModel(
     }
 
     fun showServers() = go(Step.Servers)
+
+    /** Searches the network. What is found shows at once; closing or choosing stops the search. */
+    fun find() {
+        go(Step.Find(emptyList(), searching = true))
+        work = viewModelScope.launch {
+            finder.find().collect { found = it; _step.value = Step.Find(it, searching = true) }
+            _step.value = Step.Find(found, searching = false)
+        }
+    }
+
+    fun choose(nas: FoundNas) = go(Step.SignIn(nas))
+
+    /** Back from the sign-in to what the search had found. */
+    fun showFound() = go(Step.Find(found, searching = false))
+
+    /** Checks and saves the NAS like the server form does, then opens its folders. */
+    fun signIn(share: String, username: String, password: String) {
+        val nas = (_step.value as? Step.SignIn)?.nas ?: return
+        val root = shareAddress(nas.address, share)
+        if (root == null || username.isBlank()) { _error.value = R.string.nas_backup_sign_in_missing; return }
+        run {
+            val problem = destination.submit(nas.name.orEmpty(), root, username, password, readOnly = false, save = true)
+            if (problem != null) { _error.value = problem.text; return@run }
+            val saved = servers.profiles.value.firstOrNull { it.root == root && it.username == username.trim() }
+            _step.value = if (saved == null) Step.Servers else Step.Browse(saved, emptyList(), server.folders(saved, emptyList()))
+        }
+    }
+
     fun close() = go(null)
 
     private fun go(step: Step?) {

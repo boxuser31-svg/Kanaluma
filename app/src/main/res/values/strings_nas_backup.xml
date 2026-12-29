@@ -13,7 +13,7 @@
     <string name="nas_backup_daily_on">Daily: on</string>
     <string name="nas_backup_daily_off">Daily: off</string>
     <string name="nas_backup_choose_server">Which server?</string>
-    <string name="nas_backup_servers">Add or edit a server</string>
+    <string name="nas_backup_servers">Type an address or edit a server</string>
     <string name="nas_backup_servers_line">Your NAS address, for example smb://192.168.1.10/share. Leave Read only off</string>
     <string name="nas_backup_folder">Backup folder</string>
     <string name="nas_backup_password_body">The backups hold your playlist logins, so they are locked with this password. You need it to restore, and nobody can recover it for you.</string>
@@ -22,4 +22,15 @@
     <string name="nas_backup_other_folder">Look in another folder</string>
     <string name="nas_backup_none_here">No OwnTV backups in this folder</string>
     <string name="nas_backup_error">That did not work. Check the server and try again.</string>
+    <string name="nas_backup_find">Find my NAS</string>
+    <string name="nas_backup_find_line">Search the home network and fill in the address</string>
+    <string name="nas_backup_searching">Searching your network…</string>
+    <string name="nas_backup_which_nas">Choose your NAS. Computers that share files can be listed too</string>
+    <string name="nas_backup_none_found">Nothing found. Check that the NAS is on, on the same network as this device, and that SMB is turned on</string>
+    <string name="nas_backup_unnamed">File server</string>
+    <string name="nas_backup_search_again">Search again</string>
+    <string name="nas_backup_sign_in_body">Enter the name of a shared folder on the NAS, and a NAS user that may write to it.</string>
+    <string name="nas_backup_share">Shared folder</string>
+    <string name="nas_backup_sign_in_missing">Enter the shared folder and the username</string>
+    <string name="nas_backup_connect">Connect</string>
 </resources>

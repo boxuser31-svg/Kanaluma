@@ -134,11 +134,16 @@ internal fun NasBackupCard(backupVm: BackupViewModel, onRestoreFile: (File) -> U
                 )
             }
             StagePopupOption(
+                stringResource(R.string.nas_backup_find), vm::find, subtitle = stringResource(R.string.nas_backup_find_line),
+                modifier = if (shown.isEmpty()) Modifier.focusRequester(focus) else Modifier, leading = { StagePopupIcon(OwnTVIcon.SEARCH) },
+            )
+            StagePopupOption(
                 stringResource(R.string.nas_backup_servers), { away = true; vm.close(); destination.manage() },
-                subtitle = stringResource(R.string.nas_backup_servers_line),
-                modifier = if (shown.isEmpty()) Modifier.focusRequester(focus) else Modifier, leading = { StagePopupIcon(OwnTVIcon.ADD) },
+                subtitle = stringResource(R.string.nas_backup_servers_line), leading = { StagePopupIcon(OwnTVIcon.ADD) },
             )
         }
+        is Step.Find -> FindStep(vm, at)
+        is Step.SignIn -> SignInStep(vm, at.nas, busy, error)
         is Step.Browse -> BrowseStep(vm, at, busy, error)
         Step.Profiles -> {
             val choices by backupVm.profileChoices.collectAsStateWithLifecycle()
@@ -159,6 +164,57 @@ internal fun NasBackupCard(backupVm: BackupViewModel, onRestoreFile: (File) -> U
                 }
             }
             StageButton(stringResource(R.string.nas_backup_other_folder), onClick = vm::showServers, height = 56.mpx, textSize = 19, modifier = Modifier.padding(top = 18.mpx).then(if (at.files.isEmpty()) Modifier.focusRequester(focus) else Modifier))
+        }
+    }
+}
+
+@Composable
+private fun FindStep(vm: NasBackupViewModel, at: Step.Find) {
+    val top = remember { FocusRequester() }
+    StepPopup(stringResource(R.string.nas_backup_find), vm::showServers, null, scroll = false) { focus ->
+        // Once, when the first one shows: later ones must not pull the focus back.
+        LaunchedEffect(at.found.isNotEmpty()) { if (at.found.isNotEmpty()) { delay(150); runCatching { top.requestFocus() } } }
+        Row(Modifier.padding(bottom = 14.mpx), horizontalArrangement = Arrangement.spacedBy(12.mpx), verticalAlignment = Alignment.CenterVertically) {
+            if (at.searching) OwnTVSpinner(sizeDp = 18)
+            Text(
+                stringResource(
+                    when {
+                        at.searching -> R.string.nas_backup_searching
+                        at.found.isEmpty() -> R.string.nas_backup_none_found
+                        else -> R.string.nas_backup_which_nas
+                    },
+                ),
+                style = stageText(18, 500), color = StageColors.Muted,
+            )
+        }
+        LazyColumn(Modifier.heightIn(max = 480.mpx).fillMaxWidth()) {
+            items(at.found, key = { it.address }) { nas ->
+                StagePopupOption(
+                    nas.name ?: stringResource(R.string.nas_backup_unnamed), { vm.choose(nas) }, subtitle = nas.address,
+                    modifier = if (nas == at.found.first()) Modifier.focusRequester(top) else Modifier, leading = { StagePopupIcon(OwnTVIcon.NETWORK) },
+                )
+            }
+        }
+        StageButton(
+            stringResource(R.string.nas_backup_search_again), onClick = { if (!at.searching) vm.find() }, icon = OwnTVIcon.REFRESH, height = 56.mpx, textSize = 19,
+            modifier = Modifier.padding(top = 18.mpx).focusRequester(focus),
+        )
+    }
+}
+
+@Composable
+private fun SignInStep(vm: NasBackupViewModel, nas: FoundNas, busy: Boolean, error: Int?) {
+    var share by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    StepPopup(nas.name ?: nas.address, vm::showFound, error) { focus ->
+        Text(stringResource(R.string.nas_backup_sign_in_body), style = stageText(18, 500), color = StageColors.Muted, modifier = Modifier.padding(bottom = 16.mpx))
+        StageFieldRow(OwnTVIcon.FOLDER, stringResource(R.string.nas_backup_share), share, { share = it }, modifier = Modifier.fillMaxWidth().focusRequester(focus))
+        StageFieldRow(OwnTVIcon.PERSON, stringResource(R.string.setup_username), user, { user = it }, modifier = Modifier.fillMaxWidth())
+        StageFieldRow(OwnTVIcon.LOCK, stringResource(R.string.setup_password), password, { password = it }, modifier = Modifier.fillMaxWidth(), password = true)
+        Row(Modifier.padding(top = 18.mpx), horizontalArrangement = Arrangement.spacedBy(14.mpx), verticalAlignment = Alignment.CenterVertically) {
+            StageButton(stringResource(R.string.nas_backup_connect), onClick = { if (!busy) vm.signIn(share, user, password) }, height = 56.mpx, textSize = 19, tinted = true)
+            if (busy) OwnTVSpinner(sizeDp = 18)
         }
     }
 }

@@ -42,6 +42,28 @@ class NasBackupRulesTest {
     }
 
     @Test
+    fun `a name found later goes on the same row`() {
+        val found = listOf(FoundNas("192.168.1.5", null), FoundNas("192.168.1.9", null))
+        val named = merged(found, FoundNas("192.168.1.5", "DS423"))
+        assertEquals(listOf("DS423", null), named.map { it.name })
+        assertEquals(named, merged(named, FoundNas("192.168.1.5", null)))
+    }
+
+    @Test
+    fun `the search asks the home network and not this device`() {
+        val all = neighbours("192.168.1.20")
+        assertEquals(253, all.size)
+        assertFalse("192.168.1.20" in all)
+        assertTrue(all.all { it.startsWith("192.168.1.") })
+    }
+
+    @Test
+    fun `a shared folder becomes an address`() {
+        assertEquals("smb://192.168.1.5/OwnTV", shareAddress("192.168.1.5", " \\OwnTV/ "))
+        assertNull(shareAddress("192.168.1.5", " / "))
+    }
+
+    @Test
     fun `an smb address splits into share and folder`() {
         assertEquals(SmbAddress("192.168.1.10", "video", listOf("OwnTV"), false), smbAddress("smb://192.168.1.10/video/OwnTV"))
         assertEquals(SmbAddress("nas", "home", emptyList(), true), smbAddress("smb3://nas/home"))

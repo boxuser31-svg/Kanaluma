@@ -41,6 +41,8 @@ import androidx.compose.foundation.layout.Spacer
 fun NavigationSettingsPopup(
     style: NavStyle,
     onStyle: (NavStyle) -> Unit,
+    topMenu: Boolean,
+    onTopMenu: (Boolean) -> Unit,
     size: NavSize,
     onSize: (NavSize) -> Unit,
     length: NavLength,
@@ -74,37 +76,46 @@ fun NavigationSettingsPopup(
             StagePopupOption(
                 title = stringResource(text.first),
                 subtitle = stringResource(text.second),
-                onClick = { onStyle(value) },
+                onClick = { onTopMenu(false); onStyle(value) },
                 modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
-                leading = { focused -> StagePopupRadio(on = value == style, focused = focused) },
+                leading = { focused -> StagePopupRadio(on = !topMenu && value == style, focused = focused) },
             )
         }
+        StagePopupOption(
+            title = stringResource(R.string.look_top_menu),
+            subtitle = stringResource(R.string.look_top_menu_line),
+            onClick = { onTopMenu(true) },
+            leading = { focused -> StagePopupRadio(on = topMenu, focused = focused) },
+        )
         StagePopupDivider()
-        MenuLabelsOption(style, size, widen, onSize, onWiden)
-        StagePopupOption(
-            title = stringResource(R.string.settings_size),
-            subtitle = stringResource(R.string.settings_nav_size_desc),
-            value = stringResource(size.labelRes),
-            onClick = { onSize(NavSize.entries[(size.ordinal + 1) % NavSize.entries.size]) },
-            leading = { OwnTVIcon(OwnTVIcon.EXPAND, StageColors.Text, Modifier.size(21.mpx)) },
-        )
-        StagePopupOption(
-            title = stringResource(R.string.settings_nav_length),
-            subtitle = stringResource(R.string.settings_nav_length_desc),
-            value = stringResource(if (length == NavLength.FIT) R.string.settings_nav_length_fit else R.string.settings_nav_length_full),
-            onClick = { onLength(if (length == NavLength.FIT) NavLength.FULL else NavLength.FIT) },
-            leading = { OwnTVIcon(OwnTVIcon.SORT, StageColors.Text, Modifier.size(21.mpx)) },
-        )
-        // Docked + Compact: the size the rail opens to, over the content, while it has focus.
-        if (style == NavStyle.DOCKED && size == NavSize.COMPACT) {
-            val widths = listOf(null, NavSize.NORMAL, NavSize.WIDE, NavSize.EXTRA_WIDE)
+        // The side menu's own choices; the top bar has none of them.
+        if (!topMenu) {
+            MenuLabelsOption(style, size, widen, onSize, onWiden)
             StagePopupOption(
-                title = stringResource(R.string.settings_nav_widen),
-                subtitle = stringResource(R.string.settings_nav_widen_desc),
-                value = widen?.let { stringResource(it.labelRes) } ?: stringResource(R.string.common_off),
-                onClick = { onWiden(widths[(widths.indexOf(widen) + 1) % widths.size]) },
+                title = stringResource(R.string.settings_size),
+                subtitle = stringResource(R.string.settings_nav_size_desc),
+                value = stringResource(size.labelRes),
+                onClick = { onSize(NavSize.entries[(size.ordinal + 1) % NavSize.entries.size]) },
                 leading = { OwnTVIcon(OwnTVIcon.EXPAND, StageColors.Text, Modifier.size(21.mpx)) },
             )
+            StagePopupOption(
+                title = stringResource(R.string.settings_nav_length),
+                subtitle = stringResource(R.string.settings_nav_length_desc),
+                value = stringResource(if (length == NavLength.FIT) R.string.settings_nav_length_fit else R.string.settings_nav_length_full),
+                onClick = { onLength(if (length == NavLength.FIT) NavLength.FULL else NavLength.FIT) },
+                leading = { OwnTVIcon(OwnTVIcon.SORT, StageColors.Text, Modifier.size(21.mpx)) },
+            )
+            // Docked + Compact: the size the rail opens to, over the content, while it has focus.
+            if (style == NavStyle.DOCKED && size == NavSize.COMPACT) {
+                val widths = listOf(null, NavSize.NORMAL, NavSize.WIDE, NavSize.EXTRA_WIDE)
+                StagePopupOption(
+                    title = stringResource(R.string.settings_nav_widen),
+                    subtitle = stringResource(R.string.settings_nav_widen_desc),
+                    value = widen?.let { stringResource(it.labelRes) } ?: stringResource(R.string.common_off),
+                    onClick = { onWiden(widths[(widths.indexOf(widen) + 1) % widths.size]) },
+                    leading = { OwnTVIcon(OwnTVIcon.EXPAND, StageColors.Text, Modifier.size(21.mpx)) },
+                )
+            }
         }
         val static = menuMode == NavMenuMode.STATIC
         StagePopupOption(
@@ -133,7 +144,7 @@ fun NavigationSettingsPopup(
                 }
             }
         }
-        if (style == NavStyle.FLOATING) {
+        if (!topMenu && style == NavStyle.FLOATING) {
             StagePopupOption(
                 title = stringResource(R.string.settings_nav_hide_after),
                 subtitle = stringResource(R.string.settings_nav_hide_after_desc),

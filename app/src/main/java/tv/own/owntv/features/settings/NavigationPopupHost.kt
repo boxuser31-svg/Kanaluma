@@ -3,6 +3,7 @@ package tv.own.owntv.features.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import tv.own.owntv.ui.theme.LookOptions
 
 /** Settings › Layout › Navigation, hosted outside [SettingsScreen] (whose body is at the JVM method-size limit). */
 @Composable
@@ -17,6 +18,8 @@ internal fun NavigationPopupHost(settingsVm: SettingsViewModel, onDismiss: () ->
     NavigationSettingsPopup(
         style = navStyle,
         onStyle = settingsVm::setNavStyle,
+        topMenu = LookOptions.topMenu,
+        onTopMenu = LookOptions::useTopMenu,
         size = navSize,
         onSize = settingsVm::setNavSize,
         length = navLength,

@@ -156,6 +156,8 @@ fun OwnTVShell(
     // When focus was last sent to the rail on purpose: ◀ / ▶ from the content, or the app itself
     // ([focusRail]). A rail visit that follows neither does not open the floating rail (#7.1).
     var railKeyAt by remember { mutableLongStateOf(0L) }
+    // Settings › Layout › Navigation › Top bar: the menu runs along the top instead of the side.
+    val topMenu = tv.own.owntv.ui.theme.LookOptions.topMenu
     val focusRail = {
         railKeyAt = android.os.SystemClock.uptimeMillis()
         runCatching { sidebarFocus.requestFocus() }
@@ -1325,17 +1327,20 @@ fun OwnTVShell(
                             // edge (or beside a docked rail).
                             Modifier
                                 .padding(
-                                    start = if (navStyle == tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED) {
+                                    start = if (!topMenu && navStyle == tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED) {
                                         tv.own.owntv.features.shell.components.railDockedReserve(navSize)
                                     } else 0.dp,
+                                    top = if (topMenu) tv.own.owntv.features.shell.components.TopMenuReserve else 0.dp,
                                 )
                                 // ◀ with nothing further left in the content goes back to the rail, however the
                                 // content was entered. The D-pad search alone missed it whenever the open rail
                                 // overlapped the content's left edge, which left Back as the only way out.
                                 .onKeyEvent { e ->
                                     val back = if (contentLtr) Key.DirectionLeft else Key.DirectionRight
-                                    if (e.key != back || e.type != KeyEventType.KeyDown) return@onKeyEvent false
-                                    if (!contentFocusManager.moveFocus(if (contentLtr) androidx.compose.ui.focus.FocusDirection.Left else androidx.compose.ui.focus.FocusDirection.Right)) {
+                                    // With the menu along the top, ▲ with nothing further up goes to it the same way.
+                                    val up = topMenu && e.key == Key.DirectionUp
+                                    if ((e.key != back && !up) || e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                                    if (!contentFocusManager.moveFocus(if (up) androidx.compose.ui.focus.FocusDirection.Up else if (contentLtr) androidx.compose.ui.focus.FocusDirection.Left else androidx.compose.ui.focus.FocusDirection.Right)) {
                                         focusRail()
                                     }
                                     true
@@ -1456,7 +1461,7 @@ fun OwnTVShell(
                                 sportsMatchRequests.pendingMatch.value = m to null
                                 onSelectSection(MainSection.SPORTS)
                             },
-                            contentStart = if (navStyle == tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED) 64.mpx else 150.mpx,
+                            contentStart = if (topMenu || navStyle == tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED) 64.mpx else 150.mpx,
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -1552,12 +1557,12 @@ fun OwnTVShell(
                             restoreFocus = restoreFocus,
                             onRestored = { restoreFocus = false },
                             onEntryHook = { downloadsEntry = it },
-                            contentStart = if (navStyle == tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED) 64.mpx else 150.mpx,
+                            contentStart = if (topMenu || navStyle == tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED) 64.mpx else 150.mpx,
                             modifier = Modifier.fillMaxSize(),
                         )
 
                         selectedSection == MainSection.FILES -> tv.own.owntv.features.files.FilesScreen(
-                            contentStart = if (navStyle == tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED) 64.mpx else 150.mpx,
+                            contentStart = if (topMenu || navStyle == tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED) 64.mpx else 150.mpx,
                             active = playerMode != PlayerMode.FULLSCREEN,
                             restoreFocus = restoreFocus,
                             lastPlayedPath = filesLastPlayed,
@@ -1610,7 +1615,7 @@ fun OwnTVShell(
                             onChildFocused = { focusedLayer = ShellLayer.CONTENT },
                             onEntryHook = { sportsEntry = it },
                             active = playerMode == PlayerMode.NONE,
-                            contentStart = if (navStyle == tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED) 64.mpx else 150.mpx,
+                            contentStart = if (topMenu || navStyle == tv.own.owntv.core.settings.SettingsRepository.NavStyle.DOCKED) 64.mpx else 150.mpx,
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -1667,6 +1672,7 @@ fun OwnTVShell(
                 modifier = Modifier.align(Alignment.TopEnd).onFocusChanged { clusterFocused = it.hasFocus }.focusGroup(),
             )
             tv.own.owntv.features.shell.components.StageRail(
+                top = topMenu,
                 state = railState,
                 size = railSize,
                 length = navLength,

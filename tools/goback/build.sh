@@ -10,10 +10,11 @@ cd "$(git rev-parse --show-toplevel)"
 tag=${GITHUB_REF_NAME:?Set GITHUB_REF_NAME to the release tag}
 [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a release tag: $tag" >&2; exit 1; }
 [[ $(git rev-parse --is-shallow-repository) == false ]] || { echo "Full tag history required" >&2; exit 1; }
-# A newer tag may already exist when a release is rebuilt.
+# A newer tag may already exist when a release is rebuilt. This repository's own releases start at
+# v6.0.0; the tags below it are the original project's.
 prev=$(git tag --list 'v*' --sort=version:refname | awk -v tag="$tag" '
     $0 == tag { print prev; found=1; next }
-    !found && /^v[0-9]+\.[0-9]+\.[0-9]+$/ { prev=$0 }
+    !found && /^v[0-9]+\.[0-9]+\.[0-9]+$/ && substr($0, 2) + 0 >= 6 { prev=$0 }
     END { if (!found) exit 1 }
 ')
 if [[ -z $prev ]]; then
@@ -53,6 +54,11 @@ if [[ -d $patches ]]; then
     git -C "$tmp/app" apply "$patches/app.patch"
     git -C "$core" apply "$patches/core.patch"
     if command -v cygpath >/dev/null; then core=$(cygpath -m "$core"); fi
+fi
+
+if [[ -z $core && -f $tmp/app/tools/core-commit ]]; then
+    core="$tmp/core"
+    bash tools/clone-core.sh "$(cat "$tmp/app/tools/core-commit")" "$core"
 fi
 
 variant=release

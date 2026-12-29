@@ -46,10 +46,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # The app on main is ahead of the newest published core, so build core from source.
+      # The app on main is ahead of the newest published core, so build core from source,
+      # at the commit this app was tested with (tools/core-commit).
       - name: Use core from source
         run: |
-          git clone --depth 1 https://github.com/ahXN00/OwnTV_Core.git "$RUNNER_TEMP/OwnTV_Core"
+          bash tools/clone-core.sh "$(cat tools/core-commit)" "$RUNNER_TEMP/OwnTV_Core"
           printf '\nowntv.corePath=%s\n' "$RUNNER_TEMP/OwnTV_Core" >> gradle.properties
 
       - name: The pin must be core's newest release, and locales.json must match it
@@ -100,10 +101,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # The app on main is ahead of the newest published core, so build core from source.
+      # The app on main is ahead of the newest published core, so build core from source,
+      # at the commit this app was tested with (tools/core-commit).
       - name: Use core from source
         run: |
-          git clone --depth 1 https://github.com/ahXN00/OwnTV_Core.git "$RUNNER_TEMP/OwnTV_Core"
+          bash tools/clone-core.sh "$(cat tools/core-commit)" "$RUNNER_TEMP/OwnTV_Core"
           printf '\nowntv.corePath=%s\n' "$RUNNER_TEMP/OwnTV_Core" >> gradle.properties
 
       - name: Set up JDK 25
@@ -161,10 +163,11 @@ jobs:
         with:
           fetch-depth: 0  # Previous release tags can be on another branch.
 
-      # The app on main is ahead of the newest published core, so build core from source.
+      # The app on main is ahead of the newest published core, so build core from source,
+      # at the commit this app was tested with (tools/core-commit).
       - name: Use core from source
         run: |
-          git clone --depth 1 https://github.com/ahXN00/OwnTV_Core.git "$RUNNER_TEMP/OwnTV_Core"
+          bash tools/clone-core.sh "$(cat tools/core-commit)" "$RUNNER_TEMP/OwnTV_Core"
           printf '\nowntv.corePath=%s\n' "$RUNNER_TEMP/OwnTV_Core" >> gradle.properties
 
       - name: Set up JDK 25
@@ -215,6 +218,10 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
             echo "Release signing configured."
+          elif [ "$IS_TAG" = "true" ]; then
+            # Signed with a throwaway key it could never be installed over the version before it.
+            echo "::error::A release needs the signing secrets: KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD."
+            exit 1
           else
             echo "No KEYSTORE_BASE64 secret set — building a debug-signed APK."
           fi

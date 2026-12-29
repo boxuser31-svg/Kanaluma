@@ -8,6 +8,18 @@
 > issues and pull requests) and **Thanks:** (community contributors), each left out when empty. The
 > detail is in the commit itself. Sections before v5.2.2 keep their old form.
 
+## v6.0.0 — 2026-12-29
+
+### ✨ New features
+- **Royal blue as a page colour, and the menu as a bar along the top**
+- **Top bar tabs for Guide, Live TV, Favourites, Movies, Series, Recordings and Search**
+- **Touch support on phones and tablets**
+- **Guides for the UK, US and Hungary are ready to use, and refresh every 24 hours**
+- **NAS backup: a daily encrypted backup to a folder on your NAS, and restore from it**
+- **Find my NAS searches the home network**
+- **Backups include the page colour and the top bar**
+- **Updates come from this app's own releases**
+
 ## v5.3.0 — unreleased
 
 ### ✨ New features

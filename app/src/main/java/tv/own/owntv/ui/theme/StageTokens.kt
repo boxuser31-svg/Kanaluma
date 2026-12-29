@@ -74,6 +74,12 @@ data class StagePalette(
     /** The amber "score" chip (auto-match). */
     val chipWarnText: Color,
     val chipWarnFill: Color,
+    /** The dark page behind a Stage screen, top to bottom; light draws its own. */
+    val pageTop: Color = Color(0xFF0B1216),
+    val pageMiddle: Color = Color(0xFF06090B),
+    val pageBottom: Color = Color(0xFF070A10),
+    /** The dark page with Background set to Plain. */
+    val pagePlain: Color = Color(0xFF070B0A),
 ) {
     /** The one "idle control fill" everywhere: tools, search fields, segmented. */
     val controlFill: Color get() = ink.copy(alpha = 0.06f)
@@ -111,6 +117,44 @@ data class StagePalette(
             chipWarnText = Color(0xFFFFD27A),
             chipWarnFill = Color(255, 200, 80).copy(alpha = 0.14f),
         )
+        private val Charcoal = Dark.copy(
+            text = Color(0xFFF4F2EE),
+            muted = Color(0xFFB4B8BF),
+            dim = Color(0xFF8A9098),
+            page = Color(0xFF17191C),
+            glassTint = Color(0xFF24272C),
+            glassOff = Color(0xFF24272C),
+            wash = Color(0xFF17191C),
+            pageTop = Color(0xFF1B1D21),
+            pageMiddle = Color(0xFF17191C),
+            pageBottom = Color(0xFF131518),
+            pagePlain = Color(0xFF17191C),
+        )
+        private val RoyalBlue = Dark.copy(
+            text = Color.White,
+            muted = Color(0xFFC2D3EF),
+            dim = Color(0xFF9DB5DC),
+            itemText = Color(0xFFDCE7FA),
+            menuItemText = Color(0xFFDCE7FA),
+            tagText = Color(0xFFD0DEF5),
+            body = Color(0xFFD0DEF5),
+            navText = Color(0xFFD0DEF5),
+            page = Color(0xFF061E4A),
+            glassTint = Color(0xFF0A2E6E),
+            glassOff = Color(0xFF123B7A),
+            wash = Color(0xFF061E4A),
+            pageTop = Color(0xFF0D47A1),
+            pageMiddle = Color(0xFF0A2E6E),
+            pageBottom = Color(0xFF061E4A),
+            pagePlain = Color(0xFF0A2E6E),
+        )
+
+        /** The dark palette in the chosen page colour. [Dark] itself stays for the player's own chrome. */
+        fun dark(colour: PageColour): StagePalette = when (colour) {
+            PageColour.CHARCOAL -> Charcoal
+            PageColour.ROYAL_BLUE -> RoyalBlue
+        }
+
         val Light = StagePalette(
             isLight = true,
             text = Color(0xFF0F1A16),

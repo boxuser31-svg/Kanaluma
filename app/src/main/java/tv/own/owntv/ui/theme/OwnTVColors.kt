@@ -113,6 +113,7 @@ fun ownTvColors(
     accent: AccentColor,
     customAccent: String = "",
     focusHighlight: String = "",
+    pageColour: PageColour = PageColour.CHARCOAL,
 ): OwnTVColors {
     val roles = parseAccentHex(customAccent)?.let { rolesFrom(it, isDark) } ?: AccentRoles(
         primary = accent.primary(isDark),
@@ -129,16 +130,17 @@ fun ownTvColors(
         onPrimaryContainer = accent.onPrimaryContainer(true),
     )
     val focus = parseAccentHex(focusHighlight) ?: primary
+    val blue = pageColour == PageColour.ROYAL_BLUE
     return if (isDark) {
         OwnTVColors(
             isDark = true,
-            background = Color(0xFF17191C), // charcoal
-            surface = Color(0xFF1C1F23), // charcoal
-            surfaceContainerLowest = Color(0xFF131518), // charcoal
-            surfaceContainerLow = Color(0xFF1F2226), // charcoal
-            surfaceContainer = Color(0xFF24272C), // charcoal
-            surfaceContainerHigh = Color(0xFF2C3036), // charcoal
-            surfaceContainerHighest = Color(0xFF353A41), // charcoal
+            background = if (blue) Color(0xFF0C3D8D) else Color(0xFF17191C),
+            surface = if (blue) Color(0xFF0A2E6E) else Color(0xFF1C1F23),
+            surfaceContainerLowest = if (blue) Color(0xFF061E4A) else Color(0xFF131518),
+            surfaceContainerLow = if (blue) Color(0xFF0A2E6E) else Color(0xFF1F2226),
+            surfaceContainer = if (blue) Color(0xFF0F356F) else Color(0xFF24272C),
+            surfaceContainerHigh = if (blue) Color(0xFF123B7A) else Color(0xFF2C3036),
+            surfaceContainerHighest = if (blue) Color(0xFF1C4C92) else Color(0xFF353A41),
             onSurface = DarkOnSurface,
             onSurfaceVariant = DarkOnSurfaceVariant,
             outline = DarkOutline,

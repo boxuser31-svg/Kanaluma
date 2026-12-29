@@ -139,6 +139,11 @@ fun DownloadsScreen(
     val scope = rememberCoroutineScope()
 
     var tab by rememberSaveable { mutableStateOf(DownloadsTab.RECORDINGS) }
+    // The top bar's Recordings tab.
+    LaunchedEffect(tv.own.owntv.features.shell.components.TopTabs.recordingsRequested) {
+        if (tv.own.owntv.features.shell.components.TopTabs.recordingsRequested) tab = DownloadsTab.RECORDINGS
+        tv.own.owntv.features.shell.components.TopTabs.recordingsRequested = false
+    }
     // Which tab holds which kind is core's rule: an episode download is EPISODE, which files under Series.
     val movies = remember(downloads) { downloads.filter { MediaFolders.folderFor(it.mediaType) == MediaFolders.MOVIES } }
     val series = remember(downloads) { downloads.filter { MediaFolders.folderFor(it.mediaType) == MediaFolders.SERIES } }

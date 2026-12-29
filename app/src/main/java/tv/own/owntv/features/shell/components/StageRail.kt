@@ -6,6 +6,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -342,9 +344,34 @@ private fun menuFocusSection(selected: MainSection, visibleSections: Set<MainSec
 val TopMenuReserve = 70.mpx
 
 /**
- * The menu along the top left, beside the clock: the rail's items as icons, with the name of the focused
- * one, or of the open section while focus is in the content. Entering it lands on the open section and
- * ▼ goes back into the content, as ▶ does from the rail.
+ * Pages the top bar opens inside a section: Favourites in More, Recordings in Downloads. The bar asks, the
+ * screen answers and says what it shows, so the right tab lights up.
+ */
+object TopTabs {
+    /** Set by the bar, cleared by More once it is there: true = its Favourites, false = its Settings. */
+    var moreRequest by mutableStateOf<Boolean?>(null)
+    var recordingsRequested by mutableStateOf(false)
+    /** More is on Favourites, so that tab is the open one rather than More. */
+    var favouritesShown by mutableStateOf(false)
+}
+
+private enum class TopTab(val labelRes: Int, val section: MainSection) {
+    GUIDE(MainSection.EPG.labelRes, MainSection.EPG),
+    LIVE_TV(MainSection.LIVE_TV.labelRes, MainSection.LIVE_TV),
+    FAVOURITES(R.string.content_category_favorites, MainSection.MORE),
+    MOVIES(MainSection.MOVIES.labelRes, MainSection.MOVIES),
+    SERIES(MainSection.SERIES.labelRes, MainSection.SERIES),
+    RECORDINGS(R.string.recording_title, MainSection.DOWNLOADS),
+    SEARCH(MainSection.SEARCH.labelRes, MainSection.SEARCH),
+    MORE(MainSection.MORE.labelRes, MainSection.MORE),
+}
+
+/** The sections the top bar has no tab for; More lists them while the bar is on. */
+val TopBarInMore = listOf(MainSection.HOME, MainSection.SPORTS, MainSection.DOWNLOADS, MainSection.FILES)
+
+/**
+ * The menu along the top left, beside the clock: named tabs, the open one lit. Entering it lands on the open
+ * tab and ▼ goes back into the content, as ▶ does from the rail. Too wide for the screen, it scrolls.
  */
 @Composable
 private fun StageTopMenu(
@@ -366,7 +393,14 @@ private fun StageTopMenu(
 ) {
     val scope = rememberCoroutineScope()
     var hasFocus by remember { mutableStateOf(false) }
-    val focusSection = menuFocusSection(selected, visibleSections)
+    // Favourites, Recordings, Search and More are always there; the rest follow Menu items, like the rail.
+    val tabs = TopTab.entries.filter {
+        it.section == MainSection.MORE || it.section == MainSection.SEARCH || it.section == MainSection.DOWNLOADS || it.section in visibleSections
+    }
+    val open = when (selected) {
+        MainSection.MORE -> if (TopTabs.favouritesShown) TopTab.FAVOURITES else TopTab.MORE
+        else -> tabs.firstOrNull { it.section == selected } ?: TopTab.MORE
+    }
     Row(
         modifier
             .padding(start = 48.mpx, top = 22.mpx)
@@ -384,8 +418,10 @@ private fun StageTopMenu(
                 true
             }
             .focusGroup()
+            .widthIn(max = 1330.mpx)
             .stageGlass(32.mpx, overContent = true)
-            .padding(6.mpx),
+            .padding(6.mpx)
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.mpx),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -393,17 +429,23 @@ private fun StageTopMenu(
             TopMenuItem(
                 icon = if (nowPlaying.audioMode) OwnTVIcon.EQ else OwnTVIcon.PLAY,
                 label = stringResource(R.string.shell_now_playing),
-                active = false, menuFocused = hasFocus, accentIcon = true, onClick = onNowPlaying,
+                active = false, onClick = onNowPlaying,
             )
         }
-        menuItems(visibleSections).forEach { section ->
+        tabs.forEach { tab ->
             TopMenuItem(
-                icon = section.stageIcon,
-                label = stringResource(section.labelRes),
-                active = section == selected || (section == MainSection.MORE && selected == MainSection.SETTINGS),
-                menuFocused = hasFocus,
-                onClick = { onSelect(section) },
-                modifier = if (section == focusSection) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
+                label = stringResource(tab.labelRes),
+                active = tab == open,
+                onClick = {
+                    when (tab) {
+                        TopTab.FAVOURITES -> TopTabs.moreRequest = true
+                        TopTab.MORE -> TopTabs.moreRequest = false
+                        TopTab.RECORDINGS -> TopTabs.recordingsRequested = true
+                        else -> Unit
+                    }
+                    onSelect(tab.section)
+                },
+                modifier = if (tab == open) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
             )
         }
         StageSurface(
@@ -420,15 +462,7 @@ private fun StageTopMenu(
 }
 
 @Composable
-private fun TopMenuItem(
-    icon: OwnTVIcon,
-    label: String,
-    active: Boolean,
-    menuFocused: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    accentIcon: Boolean = false,
-) {
+private fun TopMenuItem(label: String, active: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: OwnTVIcon? = null) {
     val a = stageAccent
     StageSurface(
         onClick = onClick,
@@ -439,23 +473,21 @@ private fun TopMenuItem(
     ) { focused ->
         val tint = when {
             focused -> a.onAccent
-            active || accentIcon -> a.accent
+            active || icon != null -> a.accent
             else -> StageColors.NavText
         }
         Row(
-            Modifier.padding(horizontal = 13.mpx),
+            Modifier.padding(horizontal = 18.mpx),
             horizontalArrangement = Arrangement.spacedBy(10.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OwnTVIcon(icon, tint, Modifier.size(26.mpx))
-            if (focused || (active && !menuFocused)) {
-                Text(label, style = stageText(20, 700), color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 190.mpx))
-            }
+            if (icon != null) OwnTVIcon(icon, tint, Modifier.size(22.mpx))
+            Text(label, style = stageText(20, 700), color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.mpx))
         }
     }
 }
 
-private val MainSection.stageIcon: OwnTVIcon
+internal val MainSection.stageIcon: OwnTVIcon
     get() = when (this) {
         MainSection.SEARCH -> OwnTVIcon.SEARCH
         MainSection.HOME -> OwnTVIcon.HOME

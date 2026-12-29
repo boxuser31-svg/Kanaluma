@@ -4,11 +4,12 @@ import androidx.compose.foundation.layout.size
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,6 +64,9 @@ import tv.own.owntv.core.i18n.arrow
 import tv.own.owntv.core.i18n.horizontalDirection
 import tv.own.owntv.core.settings.guardsPage
 import tv.own.owntv.features.shell.components.RailAvatar
+import tv.own.owntv.features.shell.components.TopTabs
+import tv.own.owntv.features.shell.components.stageIcon
+import tv.own.owntv.core.nav.MainSection
 import tv.own.owntv.player.PlaybackErrorLog
 import tv.own.owntv.ui.components.OwnTVIcon
 import tv.own.owntv.ui.stage.StageGroupItem
@@ -103,6 +107,9 @@ fun MoreScreen(
     onChildFocused: () -> Unit,
     modifier: Modifier = Modifier,
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
+    /** Sections with no tab of their own on the top bar, listed here; empty with the side menu. */
+    sections: List<MainSection> = emptyList(),
+    onOpenSection: (MainSection) -> Unit = {},
     /** Back from Settings: land on the Settings page's first card instead of the rail. */
     restoreFocus: Boolean = false,
     onRestored: () -> Unit = {},
@@ -125,6 +132,14 @@ fun MoreScreen(
     val pageTarget = remember { FocusRequester() }
     var pageEntry by remember { mutableStateOf<(() -> Boolean)?>(null) }
     var pageFocused by remember { mutableStateOf(false) }
+    // The top bar's Favourites and More tabs both open this screen, each on its own page.
+    LaunchedEffect(TopTabs.moreRequest) {
+        val favourites = TopTabs.moreRequest ?: return@LaunchedEffect
+        val target = if (favourites) MoreItem.FAVORITES else MoreItem.SETTINGS
+        if (target != selected) { chosen = target; pageEntry = null }
+        TopTabs.moreRequest = null
+    }
+    LaunchedEffect(selected) { TopTabs.favouritesShown = selected == MoreItem.FAVORITES }
     val enterPage: () -> Boolean = { pageEntry?.invoke() ?: runCatching { pageTarget.requestFocus() }.getOrDefault(false) }
     val backToSheet: () -> Unit = { runCatching { itemFocus.getValue(selected).requestFocus() } }
     // Like the rail: ▲ ▼ move focus, OK selects the item (its page shows, focus stays on the item),
@@ -186,7 +201,12 @@ fun MoreScreen(
                     modifier = Modifier.focusRequester(itemFocus.getValue(it)),
                 )
             }
+            // Scrolls when the list is taller than the sheet (the top bar's sections, a short phone screen).
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             item(MoreItem.SETTINGS, OwnTVIcon.SETTINGS, stringResource(R.string.common_nav_settings), null, false)
+            sections.forEach { s ->
+                StageGroupItem(text = stringResource(s.labelRes), icon = s.stageIcon, onClick = { onOpenSection(s) })
+            }
             GroupLabel(stringResource(R.string.more_group_your_things))
             item(MoreItem.FAVORITES, OwnTVIcon.FAVORITE, stringResource(R.string.content_category_favorites), favorites.total.toString(), false)
             item(MoreItem.HISTORY, OwnTVIcon.HISTORY, stringResource(R.string.content_category_history), history.total.toString(), false)
@@ -201,7 +221,7 @@ fun MoreScreen(
             item(MoreItem.ABOUT, OwnTVIcon.INFO, stringResource(R.string.settings_about), BuildConfig.VERSION_NAME, false)
             // Maintainer-only; DEV_TOOLS is a compile-time constant, so R8 removes it from published APKs.
             if (BuildConfig.DEV_TOOLS) item(MoreItem.DEVELOPER, OwnTVIcon.GEAR, "Developer", "DEV", false)
-            Spacer(Modifier.weight(1f))
+            }
             StageKeyHints(
                 listOf(
                     stringResource(R.string.common_ok) to stringResource(R.string.content_key_select),

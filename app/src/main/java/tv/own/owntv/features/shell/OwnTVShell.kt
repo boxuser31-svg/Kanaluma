@@ -1371,6 +1371,8 @@ fun OwnTVShell(
                             onOpenSeries = { id -> seriesVm.openSeriesById(id); restoreFocus = true; onSelectSection(MainSection.SERIES) },
                             onChildFocused = { focusedLayer = ShellLayer.CONTENT },
                             onEntryHook = { moreEntry = it },
+                            sections = if (topMenu) tv.own.owntv.features.shell.components.TopBarInMore.filter { it in visibleSections } else emptyList(),
+                            onOpenSection = onSelectSection,
                             restoreFocus = restoreFocus,
                             onRestored = { restoreFocus = false },
                             modifier = Modifier
@@ -1640,9 +1642,9 @@ fun OwnTVShell(
             }
           }
             tv.own.owntv.features.shell.components.StageStatusCluster(
-                // Not on Sports: its header runs to the top right, and in a long language the pill
+                // Not beside the top bar, which needs the room. Not on Sports: its header runs to the top right, and in a long language the pill
                 // covered its tabs.
-                continuePill = continueTarget?.takeIf { selectedSection != MainSection.SPORTS }?.let { target ->
+                continuePill = continueTarget?.takeIf { selectedSection != MainSection.SPORTS && !topMenu }?.let { target ->
                     val live = target.kind == tv.own.owntv.features.home.ContinueKind.LIVE
                     tv.own.owntv.features.shell.components.ContinuePill(
                         icon = if (live) OwnTVIcon.LIVE_TV else OwnTVIcon.PLAY,

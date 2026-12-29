@@ -283,6 +283,8 @@ class ShellViewModel(
                     current == MainSection.SETTINGS ||
                     current == MainSection.SEARCH ||
                     current == MainSection.FILES ||
+                    // The top bar always has its Recordings tab.
+                    (current == MainSection.DOWNLOADS && tv.own.owntv.ui.theme.LookOptions.topMenu) ||
                     current == MainSection.MORE
                 ) {
                     return@onEach

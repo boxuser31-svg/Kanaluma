@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import tv.own.owntv.ui.components.onTouchTap
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -559,6 +560,7 @@ fun StageMenu(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
     Column(
         modifier
             .stageGlass(StageRadii.Menu, overContent = true)
+            .onTouchTap { } // a tap on the menu itself is not a tap beside it
             .padding(start = 16.mpx, end = 16.mpx, top = 22.mpx, bottom = 16.mpx),
         content = content,
     )

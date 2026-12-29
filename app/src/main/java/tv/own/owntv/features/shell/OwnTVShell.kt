@@ -826,7 +826,8 @@ fun OwnTVShell(
         railIdleHidden = false
         if (navStyle == tv.own.owntv.core.settings.SettingsRepository.NavStyle.FLOATING && !railFocused) {
             kotlinx.coroutines.delay(navHideAfterMs.toLong())
-            railIdleHidden = true
+            // A hidden rail cannot be tapped, so on a phone or tablet it stays as the capsule.
+            railIdleHidden = !tv.own.owntv.ui.components.TouchScreen.present
         }
     }
     // Docked always shows its Size; Floating rests as the capsule, opens at its Size while it holds

@@ -1,6 +1,9 @@
 package tv.own.owntv.features.epg
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +24,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -81,6 +87,7 @@ import tv.own.owntv.features.live.liveCategoryEntries
 import tv.own.owntv.features.live.liveEpgShiftLabel
 import tv.own.owntv.ui.components.OwnTVIcon
 import tv.own.owntv.ui.components.OwnTVSpinner
+import tv.own.owntv.ui.components.onTouchTap
 import tv.own.owntv.ui.stage.StageButton
 import tv.own.owntv.ui.stage.shownColor
 import tv.own.owntv.ui.stage.stageFocusLook
@@ -624,7 +631,21 @@ fun EpgScreen(
         }
 
         // The grid: ruler at 518, rows from 566.
-        Box(Modifier.fillMaxWidth().weight(1f).padding(top = 18.mpx)) {
+        // A finger drags the timeline sideways, and a flick carries it on; ▲ ▼ scrolling is the list's own.
+        val dragTimeline = rememberDraggableState { d -> scrollPx = (scrollPx - d.roundToInt()).coerceIn(0, maxScroll()) }
+        val flickDecay = remember { exponentialDecay<Float>() }
+        Box(
+            Modifier.fillMaxWidth().weight(1f).padding(top = 18.mpx)
+                .draggable(
+                    dragTimeline, Orientation.Horizontal,
+                    onDragStopped = { velocity ->
+                        var last = 0f
+                        dragTimeline.drag {
+                            AnimationState(0f, velocity).animateDecay(flickDecay) { dragBy(value - last); last = value }
+                        }
+                    },
+                ),
+        ) {
             when {
                 state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { OwnTVSpinner(sizeDp = 44) }
                 // No EPG feed added yet → a guide it can't fill. Point the user to EPG Sources.
@@ -713,6 +734,7 @@ fun EpgScreen(
                                     onOk = { p -> if (okPreviews(channel)) liveVm.onChannelFocused(channel) else onOk(channel, p) },
                                     onMenu = { p -> returnTo = null; if (p != null) menuFor = channel to p else channelMenuFor = channel },
                                     onDetails = { p -> if (p != null) { returnTo = null; detailsFor = channel to p } },
+                                    onTouched = { t -> focusedRow = index; inCellMode = false; cursorTime = t },
                                 )
                             }
                         }
@@ -745,6 +767,7 @@ fun EpgScreen(
 
         // ◀ … Category ▾: Live TV's own list as the sheet, titled for the guide.
         if (sheetOpen) {
+            Box(Modifier.fillMaxSize().onTouchTap { sheetOpen = false })
             val railCounts by liveVm.railCounts.collectAsStateWithLifecycle()
             val (sheetEntries, _) = liveCategoryEntries(railItems, railCounts)
             LiveCategories(
@@ -924,6 +947,8 @@ private fun GuideRow(
     onOk: (EpgProgrammeEntity?) -> Unit,
     onMenu: (EpgProgrammeEntity?) -> Unit,
     onDetails: (EpgProgrammeEntity?) -> Unit,
+    /** A finger on this row, at this time of the timeline. */
+    onTouched: (Long) -> Unit,
 ) {
     // Cache peek first, so a row scrolled back into view draws at once; a miss reads this one channel.
     val cacheRevision by vm.cacheRevision.collectAsStateWithLifecycle()
@@ -941,8 +966,18 @@ private fun GuideRow(
     val layoutDirection = LocalLayoutDirection.current
     LaunchedEffect(focused, cursorTime, programmes) { if (focused) onShow(programmeAt(programmes, cursorTime)) }
     val rowSelected = focused && !cellMode
+    val pxPerMin = with(LocalDensity.current) { GuideGridDefaults.PxPerMin.toPx() }
+    fun touch(t: Long) { onTouched(t); runCatching { focusRequester.requestFocus() } }
+    fun timeAt(x: Float): Long = windowStart + ((x + scrollPx()) / pxPerMin * 60_000f).toLong()
     Row(Modifier.fillMaxWidth().height(GuideGridDefaults.RowHeight), verticalAlignment = Alignment.CenterVertically) {
-        GuideChannelLabel(channel, name, dot, selected = selectedRow, numberWidth = numberWidth, showNumber = showNumber, modifier = Modifier.width(labelWidth))
+        GuideChannelLabel(channel, name, dot, selected = selectedRow, numberWidth = numberWidth, showNumber = showNumber,
+            // The channel: tap to watch, hold for its menu.
+            modifier = Modifier.width(labelWidth).onTouchTap(onLongPress = { touch(System.currentTimeMillis()); onMenu(null) }) {
+                val t = System.currentTimeMillis()
+                touch(t)
+                onOk(programmeAt(programmes, t))
+            },
+        )
         Box(
             Modifier
                 .weight(1f)
@@ -979,6 +1014,14 @@ private fun GuideRow(
                     }
                 }
                 .focusable()
+                // A programme: tap to watch what is on or can be replayed, else its menu; hold always opens the menu.
+                .onTouchTap(onLongPress = { at -> val t = timeAt(at.x); touch(t); onMenu(programmeAt(programmes, t)) }) { at ->
+                    val t = timeAt(at.x)
+                    val p = programmeAt(programmes, t)
+                    val nowMs = System.currentTimeMillis()
+                    touch(t)
+                    if (p == null || nowMs in p.startMs until p.stopMs || (p.stopMs <= nowMs && vm.canCatchup(channel, p, nowMs))) onOk(p) else onMenu(p)
+                }
                 .then(if (rowSelected) Modifier.stageFocusLook(tv.own.owntv.ui.stage.StageFocus.FX, 14.mpx) else Modifier),
         ) {
             programmes?.let { progs ->

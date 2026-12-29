@@ -75,6 +75,7 @@ fun OwnTVPopup(
         val dialogWindow = provider?.window
         DisposableEffect(dialogWindow) {
             val previousMode = dialogWindow?.attributes?.softInputMode
+            if (dialogWindow != null) TouchScreen.hideSystemBars(dialogWindow)
             dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
             dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
             dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
@@ -126,7 +127,8 @@ fun OwnTVPopup(
                     tv.own.owntv.ui.theme.LocalPopupFontScaleFactor.current,
             )
             CompositionLocalProvider(LocalDensity provides stageDensity, LocalTvImeWatcher provides watcher, LocalTvImeMetrics provides metrics, tv.own.owntv.features.settings.LocalSettingsPanel provides null) {
-                Box(Modifier.fillMaxSize()) { content() }
+                // The popup fills the window, so a tap beside its panel is not "outside" to the dialog.
+                Box(Modifier.fillMaxSize().then(if (stageScaled && dismissOnClickOutside) Modifier.onTouchTap { onDismissRequest() } else Modifier)) { content() }
             }
             return@Dialog
         }

@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import tv.own.owntv.ui.components.onTouchTap
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -214,7 +215,7 @@ internal fun SportsCalendarScreen(
                 MonthGrid(
                     month = month, day = day, today = LocalDate.now(), days = days, filter = filter,
                     pairings = oneLeague != null && oneLeague.sport in PAIRING_SPORTS,
-                    focused = gridFocused, columnOf = ::columnOf,
+                    focused = gridFocused, columnOf = ::columnOf, onPick = { go(it) },
                     modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.mpx)
                         .focusRequester(gridFocus)
                         .focusProperties {
@@ -349,6 +350,7 @@ private fun MonthGrid(
     pairings: Boolean,
     focused: Boolean,
     columnOf: (LocalDate) -> Int,
+    onPick: (LocalDate) -> Unit,
     modifier: Modifier,
 ) {
     val first = month.atDay(1)
@@ -372,7 +374,7 @@ private fun MonthGrid(
                             d == today -> Modifier.background(StageColors.Ink.copy(alpha = 0.035f), shape).drawBehind { drawInnerRing(accent.copy(alpha = 0.7f), 1.5f * 1.mpx.toPx(), 14.mpx.toPx()) }
                             else -> Modifier.background(StageColors.Ink.copy(alpha = 0.035f), shape).drawBehind { drawInnerRing(Color.White.copy(alpha = 0.04f), 1.mpx.toPx(), 14.mpx.toPx()) }
                         }
-                        Box(Modifier.weight(1f).fillMaxHeight().then(look).padding(horizontal = 11.mpx, vertical = 9.mpx)) {
+                        Box(Modifier.weight(1f).fillMaxHeight().onTouchTap { onPick(d) }.then(look).padding(horizontal = 11.mpx, vertical = 9.mpx)) {
                             DayCell(d, inMonth, past = d < today, today = d == today, matches = if (inMonth) days[d].orEmpty() else emptyList(), filter = filter, pairings = pairings)
                         }
                     }

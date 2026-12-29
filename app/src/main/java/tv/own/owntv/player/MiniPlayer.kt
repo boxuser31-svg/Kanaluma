@@ -29,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import tv.own.owntv.ui.components.TouchScreen
+import tv.own.owntv.ui.components.onTouchTap
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -79,7 +81,7 @@ fun MiniPlayer(
     // video. The controls stay composed (and focusable) even when hidden, so pressing toward the
     // mini-player lands focus on a button and reveals them.
     var focused by remember { mutableStateOf(false) }
-    val controlsAlpha by animateFloatAsState(if (focused) 1f else 0f, label = "miniControls")
+    val controlsAlpha by animateFloatAsState(if (focused || TouchScreen.present) 1f else 0f, label = "miniControls")
     // Back from inside the window hands focus back to the control the user came from — without this
     // entering the mini player stranded you, which is half of why it was unreachable in the first place.
     if (focused && onBack != null) BackHandler { onBack() }
@@ -87,7 +89,7 @@ fun MiniPlayer(
     var windowCluster by remember { mutableStateOf(false) }
     val accent = hudAccent
 
-    BoxWithConstraints(modifier = modifier.onFocusChanged { focused = it.hasFocus }.focusGroup()) {
+    BoxWithConstraints(modifier = modifier.onFocusChanged { focused = it.hasFocus }.onTouchTap { onExpand() }.focusGroup()) {
         // The pill carries eight tiles at full width. Below this the window cannot hold them without
         // scrolling, so collapse first and let the scroll stay as the backstop it always was.
         val compact = maxWidth < 300.dp

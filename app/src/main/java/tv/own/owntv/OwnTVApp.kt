@@ -126,6 +126,7 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
         tv.own.owntv.core.player.FfmpegAudioSetting.load(this)
         // The page colour and menu position, before the first frame is drawn.
         tv.own.owntv.ui.theme.LookOptions.load(this)
+        tv.own.owntv.ui.components.TouchScreen.detect(this)
         // Core learns a panel's session limit while syncing; the engine is what acts on it. Registered
         // before Koin so the very first source flow already reaches the player (see LiveSessionLimit).
         tv.own.owntv.core.player.LiveSessionLimit.report = tv.own.owntv.player.LiveStreamQuirks::rememberSessionLimit

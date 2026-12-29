@@ -42,9 +42,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import tv.own.owntv.ui.components.touchScrub
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -407,8 +410,11 @@ internal fun SeekBar(
     upFocus: FocusRequester? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val frac = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val hasFocus by interaction.collectIsFocusedAsState()
+    // Where a finger is on the bar, or null; the bar shows that place until the jump is made on release.
+    var touchedAt by remember { mutableStateOf<Float?>(null) }
+    val focused = hasFocus || touchedAt != null
+    val frac = touchedAt ?: if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     // The buffer ghost: how far ahead the engine has data. Never behind the playhead, so a stale or
     // unreported value simply draws nothing rather than a stripe that contradicts the fill.
     val bufferedFrac = if (durationMs > 0) (bufferedMs.toFloat() / durationMs).coerceIn(frac, 1f) else frac
@@ -425,7 +431,8 @@ internal fun SeekBar(
                     else -> false
                 } else false
             }
-            .focusable(interactionSource = interaction),
+            .focusable(interactionSource = interaction)
+            .touchScrub(onDrag = { touchedAt = it }) { at -> if (durationMs > 0) onSeek((at * durationMs).toLong() - positionMs) },
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(Modifier.fillMaxWidth().height(if (focused) 6.dp else 4.dp).clip(RoundedCornerShape(50)).background(hudInk.copy(alpha = if (focused) 0.4f else 0.22f))) {
@@ -443,7 +450,7 @@ internal fun SeekBar(
                     Modifier.atFraction(frac).offset(y = (-32).dp).clip(RoundedCornerShape(8.dp)).background(hudShade(0.9f)).padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
-                        stringResource(R.string.player_time_remaining, formatTime((durationMs - positionMs).coerceAtLeast(0))),
+                        stringResource(R.string.player_time_remaining, formatTime((durationMs - (touchedAt?.let { (it * durationMs).toLong() } ?: positionMs)).coerceAtLeast(0))),
                         style = tv.own.owntv.ui.theme.stageText(22, 700).copy(textDirection = TextDirection.Content),
                         color = hudInk,
                     )
@@ -480,8 +487,11 @@ internal fun LiveTimelineBar(
     gaps: () -> List<LongRange> = { emptyList() },
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val frac = offsetFrac(offsetSec) // 1 = live edge, 0 = far edge
+    val hasFocus by interaction.collectIsFocusedAsState()
+    // Where a finger is on the bar, or null; the bar shows that place until the jump is made on release.
+    var touchedAt by remember { mutableStateOf<Float?>(null) }
+    val focused = hasFocus || touchedAt != null
+    val frac = touchedAt ?: offsetFrac(offsetSec) // 1 = live edge, 0 = far edge
     // Keyed on the minute, not the raw instant: the live edge advances every second, and no tick on a
     // two-hour bar can move visibly in less than that.
     val ticks = remember(programmes, liveEdgeMs / 60_000L) { liveTicks(programmes, liveEdgeMs) }
@@ -499,7 +509,8 @@ internal fun LiveTimelineBar(
                     else -> false
                 } else false
             }
-            .focusable(interactionSource = interaction),
+            .focusable(interactionSource = interaction)
+            .touchScrub(onDrag = { touchedAt = it }) { at -> onScrub(((1f - at) * LIVE_WINDOW_SEC).roundToInt() - offsetSec) },
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(Modifier.fillMaxWidth().height(if (focused) 6.dp else 4.dp).clip(RoundedCornerShape(50)).background(hudInk.copy(alpha = if (focused) 0.4f else 0.22f))) {

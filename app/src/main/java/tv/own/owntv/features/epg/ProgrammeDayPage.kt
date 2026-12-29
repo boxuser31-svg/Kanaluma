@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import tv.own.owntv.ui.components.onTouchTap
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -320,7 +321,7 @@ internal fun ProgrammeDayPage(
             Column(Modifier.fillMaxSize().padding(start = 120.mpx, end = 120.mpx, top = 56.mpx, bottom = 40.mpx)) {
                 PageHeader(channel, showNumber)
                 Row(Modifier.weight(1f).fillMaxWidth().padding(top = 24.mpx), horizontalArrangement = Arrangement.spacedBy(32.mpx)) {
-                DayPanel(dayOrder, day, today, onDays, Modifier.width(280.mpx).fillMaxHeight())
+                DayPanel(dayOrder, day, today, onDays, onPick = { day = it; inActions = false }, Modifier.width(280.mpx).fillMaxHeight())
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     when {
                         loaded == null -> tv.own.owntv.ui.components.OwnTVSpinner(sizeDp = 28, modifier = Modifier.align(Alignment.Center))
@@ -348,7 +349,7 @@ internal fun ProgrammeDayPage(
                                                 onPlayFromStart = { onDismiss(); onPlayFromStart(p) },
                                             )
                                         } else {
-                                            ProgrammeLine(p, now, highlighted = line.index == index)
+                                            ProgrammeLine(p, now, highlighted = line.index == index, onTap = { inActions = false; onDays = false; index = line.index })
                                         }
                                     }
                                 }
@@ -382,7 +383,7 @@ internal fun dayPanelOrder(oldest: Int): List<Int> = listOf(NEWEST_DAY) + (0 dow
 
 /** The days of the archive, one per line; the chosen one stays in view and lights up while the panel holds the remote. */
 @Composable
-private fun DayPanel(days: List<Int>, day: Int, today: Long, focused: Boolean, modifier: Modifier) {
+private fun DayPanel(days: List<Int>, day: Int, today: Long, focused: Boolean, onPick: (Int) -> Unit, modifier: Modifier) {
     val a = stageAccent
     val todayLabel = stringResource(R.string.content_epg_today)
     val yesterdayLabel = stringResource(R.string.content_epg_yesterday)
@@ -413,7 +414,7 @@ private fun DayPanel(days: List<Int>, day: Int, today: Long, focused: Boolean, m
                     else -> weekdayDate(dayStartAt(today, d) + DAY_MS / 2)
                 },
                 style = stageText(18, 700), color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().background(bg, RoundedCornerShape(14.mpx)).padding(horizontal = 20.mpx, vertical = 12.mpx),
+                modifier = Modifier.fillMaxWidth().onTouchTap { onPick(d) }.background(bg, RoundedCornerShape(14.mpx)).padding(horizontal = 20.mpx, vertical = 12.mpx),
             )
         }
     }
@@ -421,12 +422,12 @@ private fun DayPanel(days: List<Int>, day: Int, today: Long, focused: Boolean, m
 
 /** A programme on one line: times, title, the start of its description, a LIVE mark on the one on now. */
 @Composable
-private fun ProgrammeLine(p: EpgProgrammeEntity, now: Long, highlighted: Boolean) {
+private fun ProgrammeLine(p: EpgProgrammeEntity, now: Long, highlighted: Boolean, onTap: () -> Unit) {
     val formatTime = rememberSystemTimeFormatter()
     val time = programmeTime(p, now)
     val titleColor = if (time == ProgrammeTime.PAST) StageColors.Dim else StageColors.Text
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 3.mpx)
+        Modifier.fillMaxWidth().onTouchTap { onTap() }.padding(vertical = 3.mpx)
             .background(if (time == ProgrammeTime.NOW) Color(0xFF111B14) else Color.Transparent, RoundedCornerShape(16.mpx))
             .then(if (highlighted) Modifier.border(2.mpx, stageAccent.accent.copy(alpha = 0.5f), RoundedCornerShape(16.mpx)) else Modifier)
             .padding(horizontal = 20.mpx, vertical = 12.mpx),
@@ -531,6 +532,7 @@ private fun OpenProgramme(
                         style = stageText(16, 700), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = when { on -> a.onAccent; enabled -> StageColors.Text; else -> StageColors.Dim },
                         modifier = Modifier
+                            .onTouchTap { latest.value.getOrNull(i)?.takeIf { it.second }?.third?.invoke() }
                             .background(if (on) a.accent else Color(0xFF1A2427), RoundedCornerShape(12.mpx))
                             .padding(horizontal = 18.mpx, vertical = 10.mpx),
                     )

@@ -30,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import tv.own.owntv.ui.components.Swipe
+import tv.own.owntv.ui.components.playerTouch
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -521,8 +523,29 @@ fun PlayerHud(
             else -> remoteShortcuts.dispatch(action)
         }
     }
+    val backOwner = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
     Box(
         modifier = modifier.fillMaxSize()
+            .playerTouch(
+                onTouch = { wakeTick++ },
+                // A tap on the picture shows or hides the controls; beside an open list or dialog it closes that.
+                onTap = {
+                    when {
+                        inert -> backOwner?.onBackPressedDispatcher?.onBackPressed()
+                        dialog != HudDialog.NONE -> dialog = HudDialog.NONE
+                        error == null -> controlsVisible = !controlsVisible
+                    }
+                },
+                // With the controls hidden: up / down change the channel, right opens the channel list, left the recent ones.
+                onSwipe = { s ->
+                    if (!inert && dialog == HudDialog.NONE && error == null && !controlsVisible) when (s) {
+                        Swipe.UP -> if (canZap) zap(1)
+                        Swipe.DOWN -> if (canZap) zap(-1)
+                        Swipe.RIGHT -> onOpenChannelList?.invoke()
+                        Swipe.LEFT -> onOpenHistoryList?.invoke()
+                    }
+                },
+            )
             .onPreviewKeyEvent { e ->
             // The 3-second "Next episode" notice at the end credits: any key stays on the credits.
             if (showNextNotice && !inert && dialog == HudDialog.NONE) {

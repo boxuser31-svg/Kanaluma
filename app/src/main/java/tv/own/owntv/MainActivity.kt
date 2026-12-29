@@ -13,6 +13,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -211,6 +212,11 @@ open class MainActivity : ComponentActivity() {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         if (StartGuard.divert(this)) return
+        // A phone or tablet: the TV page needs the wide way round and the whole screen.
+        if (tv.own.owntv.ui.components.TouchScreen.present) {
+            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            tv.own.owntv.ui.components.TouchScreen.hideSystemBars(window)
+        }
         val splashDeadline = SystemClock.uptimeMillis() + SPLASH_TIMEOUT_MS
         var readyAt = 0L
         splash.setKeepOnScreenCondition {
@@ -425,7 +431,7 @@ open class MainActivity : ComponentActivity() {
                 }
                 CompositionLocalProvider(
                     LocalDensity provides Density(
-                        base.density * UiZoom.factor(uiZoomPercent),
+                        tv.own.owntv.ui.components.TouchScreen.density(rootSizePx, base.density) * UiZoom.factor(uiZoomPercent),
                         base.fontScale * UiFontScale.factor(fontCustomization.sizePercent),
                     ),
                     LocalUiFontScaleFactor provides UiFontScale.factor(fontCustomization.sizePercent),
@@ -450,7 +456,8 @@ open class MainActivity : ComponentActivity() {
                         // base color shows through and glass renders over that instead.
                         if (background.showsPicture) BackgroundLayer(background, blurred)
 
-                        Box(modifier = Modifier.fillMaxSize()) {
+                        // A phone's camera hole would sit on the menu, at the left edge.
+                        Box(modifier = Modifier.fillMaxSize().then(if (tv.own.owntv.ui.components.TouchScreen.present) Modifier.displayCutoutPadding() else Modifier)) {
                         val profile = activeProfileId
                         when {
                             profile == null || !profilesLoaded -> Unit // active id / Room list loading

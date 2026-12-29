@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import tv.own.owntv.ui.components.onTouchTap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -165,6 +166,11 @@ private fun Tile(
             .focusRequester(focusRequester)
             .onFocusChanged { if (it.isFocused) state.focus(index) }
             .focusable()
+            .onTouchTap(onLongPress = { state.focus(index); onMenu() }) {
+                state.focus(index)
+                runCatching { focusRequester.requestFocus() }
+                if (tile.channel == null) onPickChannel() else state.giveSoundTo(index)
+            }
             .onKeyEvent { event ->
                 when {
                     event.key == Key.Menu && event.type == KeyEventType.KeyDown -> { onMenu(); true }

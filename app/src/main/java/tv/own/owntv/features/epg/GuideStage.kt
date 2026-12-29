@@ -113,6 +113,7 @@ internal fun GuideVideo(
     previewEngine: tv.own.owntv.player.LivePreviewEngine,
     showVideo: Boolean,
     modifier: Modifier = Modifier,
+    fadeLeft: Boolean = false,
 ) {
     val previewState by previewEngine.state.collectAsStateWithLifecycle()
     val playing = showVideo && previewState != tv.own.owntv.player.LivePreviewEngine.State.ERROR &&
@@ -135,6 +136,9 @@ internal fun GuideVideo(
         if (playing) tv.own.owntv.player.ExoPreviewSurface(engine = previewEngine, modifier = Modifier.fillMaxSize())
         if (showVideo && previewState == tv.own.owntv.player.LivePreviewEngine.State.LOADING) OwnTVSpinner(sizeDp = 24)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.58f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))))
+        // Blend the left edge into the screen behind.
+        val behind = tv.own.owntv.ui.theme.OwnTVTheme.colors.background
+        if (fadeLeft) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to behind, 0.4f to Color.Transparent)))
         Box(Modifier.fillMaxSize().drawBehind { drawInnerRing(Color.White.copy(alpha = 0.08f), 1.mpx.toPx(), r.toPx()) })
         if (channel != null) {
             Box(Modifier.align(Alignment.TopStart).padding(start = 20.mpx, top = 18.mpx)) { StageLiveBadge(stringResource(R.string.player_live)) }
@@ -147,6 +151,23 @@ internal fun GuideVideo(
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 22.mpx, end = 22.mpx, bottom = 18.mpx),
             )
         }
+    }
+}
+
+/** A card for the highlighted programme, top left: the channel's logo above the programme title. */
+@Composable
+internal fun GuideCover(channel: ChannelEntity?, title: String?, modifier: Modifier = Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(20.mpx)).background(StageColors.Dim.copy(alpha = 0.18f)).padding(20.mpx),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (channel != null) {
+            ChannelLogoTile(logoUrl = channel.displayLogoUrl, modifier = Modifier.size(180.mpx), fill = Color.Transparent) {
+                OwnTVIcon(OwnTVIcon.LIVE_TV, tint = StageColors.Dim, modifier = Modifier.size(48.mpx))
+            }
+        }
+        Text(title.orEmpty(), style = stageText(24, 700), color = StageColors.Text, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 

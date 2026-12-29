@@ -156,6 +156,19 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
                 GlobalContext.get().get<tv.own.owntv.core.settings.SettingsRepository>().applyStageDefaults()
             }
         }
+        // Add the UK, US and Hungarian guides once, so deleting one later sticks. Adding does not sync.
+        appScope.launch {
+            runCatching {
+                val prefs = getSharedPreferences("preloaded_guides", MODE_PRIVATE)
+                if (!prefs.getBoolean("added", false)) {
+                    val store = GlobalContext.get().get<tv.own.owntv.core.epg.EpgSourceStore>()
+                    listOf("UK" to "UK1", "US" to "US2", "Hungary" to "HU1").forEach { (name, file) ->
+                        store.ensure("$name guide", "https://epgshare01.online/epgshare01/epg_ripper_$file.xml.gz")
+                    }
+                    prefs.edit().putBoolean("added", true).apply()
+                }
+            }
+        }
         // Sports: core decides from Auto rebuild whether the stored board is due ("on every app start",
         // or older than the chosen hours). It reads one small file and touches no database.
         appScope.launch {

@@ -132,13 +132,13 @@ fun ownTvColors(
     return if (isDark) {
         OwnTVColors(
             isDark = true,
-            background = DarkBackground,
-            surface = DarkSurface,
-            surfaceContainerLowest = DarkSurfaceContainerLowest,
-            surfaceContainerLow = DarkSurfaceContainerLow,
-            surfaceContainer = DarkSurfaceContainer,
-            surfaceContainerHigh = DarkSurfaceContainerHigh,
-            surfaceContainerHighest = DarkSurfaceContainerHighest,
+            background = Color(0xFF17191C), // charcoal
+            surface = Color(0xFF1C1F23), // charcoal
+            surfaceContainerLowest = Color(0xFF131518), // charcoal
+            surfaceContainerLow = Color(0xFF1F2226), // charcoal
+            surfaceContainer = Color(0xFF24272C), // charcoal
+            surfaceContainerHigh = Color(0xFF2C3036), // charcoal
+            surfaceContainerHighest = Color(0xFF353A41), // charcoal
             onSurface = DarkOnSurface,
             onSurfaceVariant = DarkOnSurfaceVariant,
             outline = DarkOutline,

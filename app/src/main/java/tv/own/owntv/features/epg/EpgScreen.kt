@@ -533,15 +533,7 @@ fun EpgScreen(
         Column(Modifier.fillMaxSize()) {
         // Top (44 → 404): the video, and beside it the programme under the cursor.
         Row(Modifier.padding(start = fx(64), end = fx(64), top = 44.mpx).fillMaxWidth().height(360.mpx)) {
-        val videoChannel = if (effectivePreview) previewChannel ?: topChannel else topChannel
-        GuideVideo(
-            channel = videoChannel,
-            channelLine = videoChannel?.let { listOfNotNull(it.number?.takeIf { showChannelNumbers }?.toString(), ProviderTags.parse(it.name).name).joinToString(" · ") },
-            nowTitle = videoChannel?.let { ch -> programmeAt(vm.cachedProgrammes(ch), liveNow)?.takeIf { liveNow < it.stopMs }?.title },
-            previewEngine = liveVm.previewEngine,
-            showVideo = effectivePreview && previewArmed,
-            modifier = Modifier.width(640.mpx),
-        )
+        GuideCover(channel = topChannel, title = shown?.title, modifier = Modifier.width(240.mpx).fillMaxHeight())
         // … and the programme under the cursor, with what it can do.
         Box(Modifier.weight(1f).fillMaxHeight()) {
             if (topChannel != null) {
@@ -551,12 +543,22 @@ fun EpgScreen(
                     title = shown?.title ?: chName,
                     details = if (shown == null) stringResource(R.string.content_epg_no_programme) else programmeDetailsLine(shown),
                     synopsis = shown?.description,
-                    modifier = Modifier.padding(start = 46.mpx, top = 76.mpx).widthIn(max = 1080.mpx),
+                    modifier = Modifier.padding(start = 46.mpx, top = 40.mpx).widthIn(max = 1080.mpx),
                 )
             }
             // The key hints at the bottom right of the top area, level with the video's bottom edge.
             Box(Modifier.align(Alignment.BottomEnd)) { GuideKeyHints(cellMode = inCellMode && gridHasFocus) }
         }
+        val videoChannel = if (effectivePreview) previewChannel ?: topChannel else topChannel
+        GuideVideo(
+            channel = videoChannel,
+            channelLine = videoChannel?.let { listOfNotNull(it.number?.takeIf { showChannelNumbers }?.toString(), ProviderTags.parse(it.name).name).joinToString(" · ") },
+            nowTitle = videoChannel?.let { ch -> programmeAt(vm.cachedProgrammes(ch), liveNow)?.takeIf { liveNow < it.stopMs }?.title },
+            previewEngine = liveVm.previewEngine,
+            showVideo = effectivePreview && previewArmed,
+            modifier = Modifier.width(640.mpx),
+            fadeLeft = true,
+        )
 
         }
 

@@ -30,6 +30,7 @@ import tv.own.owntv.features.search.SearchViewModel
 import tv.own.owntv.features.series.SeriesViewModel
 import tv.own.owntv.features.settings.LocalAutoSyncViewModel
 import tv.own.owntv.features.settings.LocalSyncViewModel
+import tv.own.owntv.features.nasbackup.NasBackupViewModel
 import tv.own.owntv.features.settings.BackupViewModel
 import tv.own.owntv.features.settings.ChannelNameCleanupViewModel
 import tv.own.owntv.features.settings.DeleteSubtitlesViewModel
@@ -226,6 +227,10 @@ val appModule = module {
     viewModelOf(::SettingsPinViewModel)
     viewModelOf(::CustomizeItemsViewModel)
     viewModelOf(::BackupViewModel)
+    single { tv.own.owntv.features.nasbackup.NasBackupStore(androidContext()) }
+    single { tv.own.owntv.features.nasbackup.NasUpload(get(), get(), get()) }
+    single { tv.own.owntv.features.nasbackup.NasBackup(androidContext(), get(), get(), get(), get(), get(), get()) }
+    viewModelOf(::NasBackupViewModel)
     viewModelOf(::EpgSourcesViewModel)
     viewModelOf(::ChannelNameCleanupViewModel)
     // The counts the More rows and the Favourites / History tabs carry.

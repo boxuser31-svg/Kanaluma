@@ -2,6 +2,8 @@ package tv.own.owntv.features.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -171,7 +173,8 @@ fun BackupScreen(
                     runCatching { target.requestFocus() }
                 }
             }
-            .focusGroup(),
+            .focusGroup()
+            .verticalScroll(rememberScrollState()),
     ) {
         Text(stringResource(R.string.settings_backup_title), style = stageText(42, 800, (-1).mpxSp), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val last = lastBackup
@@ -266,6 +269,8 @@ fun BackupScreen(
                 }
             }
         }
+
+        tv.own.owntv.features.nasbackup.NasBackupCard(vm, onRestoreFile = vm::inspect, modifier = Modifier.padding(top = 20.mpx))
 
         Text(
             stringResource(R.string.more_backup_included).uppercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]),
@@ -518,7 +523,7 @@ private fun BackupPasswordDialog(
  * was protecting.
  */
 @Composable
-private fun ProfilePickerDialog(
+internal fun ProfilePickerDialog(
     profiles: List<tv.own.owntv.core.database.entity.ProfileEntity>,
     activeId: Long,
     protectedIds: Set<Long>,
@@ -682,7 +687,7 @@ private fun CheckRow(
 
 /** A button inside a More card ("File on this TV"): 42 high, 16/700, white 6%; focused = FILLED. */
 @Composable
-private fun BackupTool(text: String, icon: OwnTVIcon, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun BackupTool(text: String, icon: OwnTVIcon, modifier: Modifier = Modifier, onClick: () -> Unit) {
     StageSurface(
         onClick = onClick, radius = 15.mpx, modifier = modifier.height(42.mpx),
         idle = Modifier.background(StageColors.ControlFill, RoundedCornerShape(15.mpx)),

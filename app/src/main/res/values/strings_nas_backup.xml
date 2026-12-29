@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nas_backup_title">NAS backup</string>
+    <string name="nas_backup_intro">Keep a full, encrypted backup in a folder on your NAS, over SMB or WebDAV</string>
+    <string name="nas_backup_never">No backup on the NAS yet</string>
+    <string name="nas_backup_last">Last backup %1$s</string>
+    <string name="nas_backup_failed">The last try failed. Check that the NAS is on, then press Back up now</string>
+    <string name="nas_backup_no_server">The server was removed or is read only. Choose the folder again</string>
+    <string name="nas_backup_set_up">Set up</string>
+    <string name="nas_backup_change">Change</string>
+    <string name="nas_backup_now">Back up now</string>
+    <string name="nas_backup_restore">Restore</string>
+    <string name="nas_backup_daily_on">Daily: on</string>
+    <string name="nas_backup_daily_off">Daily: off</string>
+    <string name="nas_backup_choose_server">Which server?</string>
+    <string name="nas_backup_servers">Add or edit a server</string>
+    <string name="nas_backup_servers_line">Your NAS address, for example smb://192.168.1.10/share. Leave Read only off</string>
+    <string name="nas_backup_folder">Backup folder</string>
+    <string name="nas_backup_password_body">The backups hold your playlist logins, so they are locked with this password. You need it to restore, and nobody can recover it for you.</string>
+    <string name="nas_backup_password_short">Use at least 6 characters</string>
+    <string name="nas_backup_choose_file">Which backup?</string>
+    <string name="nas_backup_other_folder">Look in another folder</string>
+    <string name="nas_backup_none_here">No OwnTV backups in this folder</string>
+    <string name="nas_backup_error">That did not work. Check the server and try again.</string>
+</resources>

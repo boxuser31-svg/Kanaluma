@@ -287,6 +287,64 @@
 2	technical	app/src/main/java/tv/own/owntv/features/movies/MoviesScreen.kt	tmdb_details
 1	url	app/src/main/java/tv/own/owntv/features/movies/MoviesScreen.kt	w1280
 1	technical	app/src/main/java/tv/own/owntv/features/movies/MoviesScreen.kt	·
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/LookBackup.kt	${file.name}.look
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/LookBackup.kt	colour
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/LookBackup.kt	look
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/LookBackup.kt	topMenu
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	\0
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	.own
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	/
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	Backup incomplete
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	Backup not found after upload
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	Backup too large
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	NAS backup failed: ${e.javaClass.simpleName}
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	NasBackup
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	No password
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	No server
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	OwnTV_
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	_
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	nas-backup
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	nas-backup-check
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	nas-restore
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	yyyyMMdd-HHmmss
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupCard.kt	\0
+2	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupCard.kt	/
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupCard.kt	EEEdMMMyyyyHHmm
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupCard.kt	OwnTV
+2	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupCard.kt	·
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	$model-${UUID.randomUUID().toString().take(4)}
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	AES/GCM/NoPadding
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	AndroidKeyStore
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	[]
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	daily
+2	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	device
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	folders
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	last_at
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	last_failed
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	nas_backup
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	owntv_nas_backup
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	password
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	profiles
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	server
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupViewModel.kt	.
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupViewModel.kt	..
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupViewModel.kt	/\\
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	\0
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	.owntv-${UUID.randomUUID()}.part
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	/
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	://
+2	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	DELETE
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	Destination
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	F
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	HTTP ${it.code}
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	MOVE
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	Overwrite
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	PUT
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	SMB protection refused
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	\\
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	application/octet-stream
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	https://
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	smb3://
 1	preference-key	app/src/main/java/tv/own/owntv/features/pip/PictureInPicture.kt	on_leave
 1	preference-key	app/src/main/java/tv/own/owntv/features/pip/PictureInPicture.kt	owntv_pip
 5	empty	app/src/main/java/tv/own/owntv/features/profiles/ProfileComponents.kt	\0

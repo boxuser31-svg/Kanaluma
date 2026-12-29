@@ -41,6 +41,7 @@ class BackupViewModel(
             _state.value = State.Working
             backup.export(companion.backupExportDir, sections, backupPassword, profileIds).fold(
                 onSuccess = { path ->
+                    tv.own.owntv.features.nasbackup.LookBackup.addTo(File(path), sections, backupPassword)
                     companion.startForBackupDownload(tv.own.owntv.core.companion.CompanionLink.DEFAULT_PORT, File(path))
                     _state.value = State.Idle
                 },
@@ -153,6 +154,7 @@ class BackupViewModel(
             _state.value = State.Working
             backup.export(folder, sections, backupPassword, profileIds).fold(
                 onSuccess = {
+                    tv.own.owntv.features.nasbackup.LookBackup.addTo(File(it), sections, backupPassword)
                     _state.value = State.Done(DoneKind.EXPORTED, path = it, passwordsOmitted = backupPassword.isNullOrBlank())
                 },
                 onFailure = { _state.value = State.Error(BackupError.EXPORT) },
@@ -222,6 +224,7 @@ class BackupViewModel(
             }
             backup.import(file, sections, backupPassword, deviceSettings = deviceSettings, profileChoices = choices.orEmpty()).fold(
                 onSuccess = { summary ->
+                    tv.own.owntv.features.nasbackup.LookBackup.applyFrom(file, sections, backupPassword)
                     _restoredIcon.value = settings.appIcon.first()
                     _state.value = State.Done(
                         DoneKind.RESTORED,

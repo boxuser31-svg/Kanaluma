@@ -190,6 +190,7 @@ class SetupViewModel(
     ) {
         appScope.launch {
             if (importer.importBackup(file, sections, deviceSettings)) {
+                tv.own.owntv.features.nasbackup.LookBackup.applyFrom(file, sections, null)
                 withContext(Dispatchers.Main) { onRestored(onDone) }
             }
         }
@@ -205,6 +206,7 @@ class SetupViewModel(
     ) {
         appScope.launch {
             if (importer.restoreWithPassword(file, password, sections, deviceSettings)) {
+                tv.own.owntv.features.nasbackup.LookBackup.applyFrom(file, sections, password)
                 withContext(Dispatchers.Main) { onRestored(onDone) }
             }
         }

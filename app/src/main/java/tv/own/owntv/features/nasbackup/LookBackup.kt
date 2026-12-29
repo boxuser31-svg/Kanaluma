@@ -1,0 +1,42 @@
+package tv.own.owntv.features.nasbackup
+
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import tv.own.owntv.core.backup.BackupContainer
+import tv.own.owntv.core.backup.BackupManager
+import tv.own.owntv.ui.theme.LookOptions
+import tv.own.owntv.ui.theme.PageColour
+
+/** The page colour and the top bar in a backup file. Core writes the file and knows neither, so they are added to it after. */
+object LookBackup {
+    private const val LOOK = "look"
+    private const val COLOUR = "colour"
+    private const val TOP_MENU = "topMenu"
+
+    /** Best effort: a backup without them is still a good backup, so nothing here may lose the file. */
+    suspend fun addTo(file: File, sections: Set<BackupManager.Section>, password: String?) = withContext(Dispatchers.IO) {
+        if (BackupManager.Section.SETTINGS !in sections) return@withContext
+        val whole = File(file.parentFile, "${file.name}.look")
+        runCatching {
+            val payload = BackupContainer.open(file, password)
+            val json = JSONObject(payload.json)
+                .put(LOOK, JSONObject().put(COLOUR, LookOptions.colour.name).put(TOP_MENU, LookOptions.topMenu))
+            whole.writeBytes(BackupContainer.pack(payload.copy(json = json.toString()), password))
+            check(whole.renameTo(file))
+        }
+        whole.delete()
+        Unit
+    }
+
+    suspend fun applyFrom(file: File, sections: Set<BackupManager.Section>, password: String?) = withContext(Dispatchers.IO) {
+        if (BackupManager.Section.SETTINGS !in sections) return@withContext
+        runCatching {
+            val look = JSONObject(BackupContainer.open(file, password).json).optJSONObject(LOOK) ?: return@runCatching
+            PageColour.entries.firstOrNull { it.name == look.optString(COLOUR) }?.let(LookOptions::chooseColour)
+            if (look.has(TOP_MENU)) LookOptions.useTopMenu(look.optBoolean(TOP_MENU))
+        }
+        Unit
+    }
+}

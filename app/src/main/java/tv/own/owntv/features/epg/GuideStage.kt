@@ -46,6 +46,7 @@ import tv.own.owntv.ui.components.jumpLazyListTo
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
 import tv.own.owntv.R
 import tv.own.owntv.core.database.entity.ChannelEntity
 import tv.own.owntv.core.database.entity.EpgProgrammeEntity
@@ -154,20 +156,26 @@ internal fun GuideVideo(
     }
 }
 
-/** A card for the highlighted programme, top left: the channel's logo above the programme title. */
+/** A card for the highlighted programme, top left: its poster, or the channel's logo above the title until there is one. */
 @Composable
-internal fun GuideCover(channel: ChannelEntity?, title: String?, modifier: Modifier = Modifier) {
-    Column(
-        modifier.clip(RoundedCornerShape(20.mpx)).background(StageColors.Dim.copy(alpha = 0.18f)).padding(20.mpx),
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (channel != null) {
-            ChannelLogoTile(logoUrl = channel.displayLogoUrl, modifier = Modifier.size(180.mpx), fill = Color.Transparent) {
-                OwnTVIcon(OwnTVIcon.LIVE_TV, tint = StageColors.Dim, modifier = Modifier.size(48.mpx))
+internal fun GuideCover(channel: ChannelEntity?, title: String?, artUrl: String?, modifier: Modifier = Modifier) {
+    Box(modifier.clip(RoundedCornerShape(20.mpx)).background(StageColors.Dim.copy(alpha = 0.18f))) {
+        Column(
+            Modifier.fillMaxSize().padding(20.mpx),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (channel != null) {
+                ChannelLogoTile(logoUrl = channel.displayLogoUrl, modifier = Modifier.size(180.mpx), fill = Color.Transparent) {
+                    OwnTVIcon(OwnTVIcon.LIVE_TV, tint = StageColors.Dim, modifier = Modifier.size(48.mpx))
+                }
             }
+            Text(title.orEmpty(), style = stageText(24, 700), color = StageColors.Text, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
-        Text(title.orEmpty(), style = stageText(24, 700), color = StageColors.Text, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        // Drawn over the logo, which stays visible while the poster loads or if it cannot.
+        if (artUrl != null) {
+            AsyncImage(model = artUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
     }
 }
 

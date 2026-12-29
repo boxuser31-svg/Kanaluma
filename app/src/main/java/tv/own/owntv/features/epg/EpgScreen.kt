@@ -533,7 +533,7 @@ fun EpgScreen(
         Column(Modifier.fillMaxSize()) {
         // Top (44 → 404): the video, and beside it the programme under the cursor.
         Row(Modifier.padding(start = fx(64), end = fx(64), top = 44.mpx).fillMaxWidth().height(360.mpx)) {
-        GuideCover(channel = topChannel, title = shown?.title, modifier = Modifier.width(240.mpx).fillMaxHeight())
+        GuideCover(channel = topChannel, title = shown?.title, artUrl = rememberProgrammeArt(shown), modifier = Modifier.width(240.mpx).fillMaxHeight())
         // … and the programme under the cursor, with what it can do.
         Box(Modifier.weight(1f).fillMaxHeight()) {
             if (topChannel != null) {

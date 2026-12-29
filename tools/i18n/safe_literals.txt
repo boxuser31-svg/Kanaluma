@@ -35,21 +35,11 @@
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	onNewIntent deepLinkHost=${intent.data?.host} deepLinkType=${pendingDeepLink?.javaClass?.simpleName ?: "none"}
 1	performance	app/src/main/java/tv/own/owntv/MainActivity.kt	profile-id-loaded
 1	performance	app/src/main/java/tv/own/owntv/MainActivity.kt	profiles-loaded
-1	technical	app/src/main/java/tv/own/owntv/OwnTVApp.kt	$name guide
 1	compiler	app/src/main/java/tv/own/owntv/OwnTVApp.kt	DEPRECATION
-1	technical	app/src/main/java/tv/own/owntv/OwnTVApp.kt	HU1
-1	technical	app/src/main/java/tv/own/owntv/OwnTVApp.kt	Hungary
-1	technical	app/src/main/java/tv/own/owntv/OwnTVApp.kt	UK
-1	technical	app/src/main/java/tv/own/owntv/OwnTVApp.kt	UK1
-1	technical	app/src/main/java/tv/own/owntv/OwnTVApp.kt	US
-1	technical	app/src/main/java/tv/own/owntv/OwnTVApp.kt	US2
-2	preference-key	app/src/main/java/tv/own/owntv/OwnTVApp.kt	added
 1	technical	app/src/main/java/tv/own/owntv/OwnTVApp.kt	ahXN00/OwnTV
 1	preference-key	app/src/main/java/tv/own/owntv/OwnTVApp.kt	amber_default
-1	url	app/src/main/java/tv/own/owntv/OwnTVApp.kt	https://epgshare01.online/epgshare01/epg_ripper_$file.xml.gz
 1	file-path	app/src/main/java/tv/own/owntv/OwnTVApp.kt	image_cache
 1	performance	app/src/main/java/tv/own/owntv/OwnTVApp.kt	koin-started
-1	preference-key	app/src/main/java/tv/own/owntv/OwnTVApp.kt	preloaded_guides
 2	preference-key	app/src/main/java/tv/own/owntv/OwnTVApp.kt	set
 3	empty	app/src/main/java/tv/own/owntv/core/i18n/LocalizedContent.kt	\0
 1	technical	app/src/main/java/tv/own/owntv/core/i18n/RtlKeys.kt	▶
@@ -121,6 +111,25 @@
 1	log	app/src/main/java/tv/own/owntv/features/epg/EpgViewModel.kt	stored=$stored sources=${ids.size}
 1	log	app/src/main/java/tv/own/owntv/features/epg/EpgViewModel.kt	totalMs=${android.os.SystemClock.elapsedRealtime() - loadStartedAt}
 1	log	app/src/main/java/tv/own/owntv/features/epg/EpgViewModel.kt	window-moved
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	$name guide
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	HU1
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	Hungary
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	Open-EPG Hungary
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	Open-EPG UK
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	Open-EPG US
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	UK
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	UK1
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	US
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	US2
+1	preference-key	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	added
+2	preference-key	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	daily_default
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	guide-refresh-check
+1	url	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	https://epgshare01.online/epgshare01/epg_ripper_$file.xml.gz
+1	url	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	https://www.open-epg.com/files/hungary.xml.gz
+1	url	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	https://www.open-epg.com/files/unitedkingdom.xml.gz
+1	url	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	https://www.open-epg.com/files/unitedstates.xml.gz
+1	preference-key	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	open_epg_added
+1	preference-key	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	preloaded_guides
 1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideCore.kt	tnum
 1	empty	app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt	\0
 1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt	EEEdMMM

@@ -153,7 +153,14 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
         // on at 50%, the Stage background; Movies & Series keep an update's layout.
         appScope.launch {
             runCatching {
-                GlobalContext.get().get<tv.own.owntv.core.settings.SettingsRepository>().applyStageDefaults()
+                val settings = GlobalContext.get().get<tv.own.owntv.core.settings.SettingsRepository>()
+                settings.applyStageDefaults()
+                // Start with the amber accent once; a later choice in Settings is kept.
+                val prefs = getSharedPreferences("amber_default", MODE_PRIVATE)
+                if (!prefs.getBoolean("set", false)) {
+                    settings.setAccent(tv.own.owntv.core.theme.AccentColor.AMBER)
+                    prefs.edit().putBoolean("set", true).apply()
+                }
             }
         }
         // Add the UK, US and Hungarian guides once, so deleting one later sticks. Adding does not sync.

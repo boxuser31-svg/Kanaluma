@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="look_colour">Colour</string>
+    <string name="look_colour_line">The background colour of the dark theme</string>
+    <string name="look_colour_help">Charcoal is a neutral dark grey. Royal blue runs from bright blue at the top to navy at the bottom. The highlight colour is set separately, under Accent.</string>
+    <string name="look_charcoal">Charcoal</string>
+    <string name="look_royal_blue">Royal blue</string>
+    <string name="look_top_menu">Top bar</string>
+    <string name="look_top_menu_line">A row of icons along the top, always shown. Press Up or Back to reach it</string>
+</resources>

@@ -129,6 +129,17 @@
 1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt	· $nowTitle
 1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt	…
 1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt	→
+2	empty	app/src/main/java/tv/own/owntv/features/epg/ProgrammeArtwork.kt	\0
+1	technical	app/src/main/java/tv/own/owntv/features/epg/ProgrammeArtwork.kt	&
+1	regex	app/src/main/java/tv/own/owntv/features/epg/ProgrammeArtwork.kt	(?i)\\b(?:movies?|films?|játékfilm)\\b
+1	regex	app/src/main/java/tv/own/owntv/features/epg/ProgrammeArtwork.kt	(?i)^\\s*(?:new|film|movie|live|premiere)\\s*:\\s*
+1	technical	app/src/main/java/tv/own/owntv/features/epg/ProgrammeArtwork.kt	and
+1	url	app/src/main/java/tv/own/owntv/features/epg/ProgrammeArtwork.kt	https://
+1	url	app/src/main/java/tv/own/owntv/features/epg/ProgrammeArtwork.kt	https://api.tvmaze.com/singlesearch/shows
+1	json	app/src/main/java/tv/own/owntv/features/epg/ProgrammeArtwork.kt	image
+1	json	app/src/main/java/tv/own/owntv/features/epg/ProgrammeArtwork.kt	medium
+1	json	app/src/main/java/tv/own/owntv/features/epg/ProgrammeArtwork.kt	name
+1	uri	app/src/main/java/tv/own/owntv/features/epg/ProgrammeArtwork.kt	q
 1	empty	app/src/main/java/tv/own/owntv/features/epg/ProgrammeDayPage.kt	\0
 1	log	app/src/main/java/tv/own/owntv/features/epg/ProgrammeDayPage.kt	Day read failed channelId=${channel.id}
 1	technical	app/src/main/java/tv/own/owntv/features/epg/ProgrammeDayPage.kt	EEEd

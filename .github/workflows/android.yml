@@ -46,6 +46,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The app on main is ahead of the newest published core, so build core from source.
+      - name: Use core from source
+        run: |
+          git clone --depth 1 https://github.com/ahXN00/OwnTV_Core.git "$RUNNER_TEMP/OwnTV_Core"
+          printf '\nowntv.corePath=%s\n' "$RUNNER_TEMP/OwnTV_Core" >> gradle.properties
+
       - name: The pin must be core's newest release, and locales.json must match it
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -93,6 +99,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      # The app on main is ahead of the newest published core, so build core from source.
+      - name: Use core from source
+        run: |
+          git clone --depth 1 https://github.com/ahXN00/OwnTV_Core.git "$RUNNER_TEMP/OwnTV_Core"
+          printf '\nowntv.corePath=%s\n' "$RUNNER_TEMP/OwnTV_Core" >> gradle.properties
 
       - name: Set up JDK 25
         uses: actions/setup-java@v6
@@ -148,6 +160,12 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0  # Previous release tags can be on another branch.
+
+      # The app on main is ahead of the newest published core, so build core from source.
+      - name: Use core from source
+        run: |
+          git clone --depth 1 https://github.com/ahXN00/OwnTV_Core.git "$RUNNER_TEMP/OwnTV_Core"
+          printf '\nowntv.corePath=%s\n' "$RUNNER_TEMP/OwnTV_Core" >> gradle.properties
 
       - name: Set up JDK 25
         uses: actions/setup-java@v6

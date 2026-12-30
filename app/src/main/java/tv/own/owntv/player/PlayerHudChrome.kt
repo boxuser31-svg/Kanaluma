@@ -99,7 +99,11 @@ internal fun TopBar(
             meta.seasonNumber?.let { add(stringResource(R.string.player_season_number, it)) }
         }.joinToString(stringResource(R.string.content_metadata_separator)).ifBlank { null }
     }
-    Row(modifier = modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.Top) {
+    // On a narrow page the guide does not fit beside the clock: it was squeezed to a few letters. It then
+    // goes on a line of its own below.
+    val guideBelow = trailing != null && tv.own.owntv.ui.components.narrowPage()
+    Column(modifier.fillMaxWidth().padding(20.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
       // Left half. Equal weight to the right half, so [centre] sits on the real midpoint of the screen
       // rather than the midpoint of whatever space the title happened to leave over.
       Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -186,12 +190,14 @@ internal fun TopBar(
       if (centre != null) {
           Spacer(Modifier.width(20.dp))
           centre()
-          Spacer(Modifier.width(20.dp))
+          if (!guideBelow) Spacer(Modifier.width(20.dp))
       }
       // Right half, pushed to the far edge. Same weight as the left, hence the true centring above.
-      Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Top) {
+      if (!guideBelow) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Top) {
           if (trailing != null) trailing()
       }
+    }
+    if (guideBelow) Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.TopEnd) { trailing?.invoke() }
     }
 }
 

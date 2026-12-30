@@ -57,6 +57,7 @@ fun LiveEpgCard(
 ) {
     if (epg == null || (epg.now == null && epg.next == null)) return
     val archive = variant == EpgCardVariant.ARCHIVE
+    val narrow = tv.own.owntv.ui.components.narrowPage()
     val formatTime = rememberSystemTimeFormatter()
     // Drives the "x min left" text and the progress bar; a slow tick is plenty for minute precision.
     var wallNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -115,7 +116,8 @@ fun LiveEpgCard(
                 // the only place it surfaced was the Guide screen — so anyone watching live could read
                 // a title and nothing else. Two lines: enough to tell an episode apart, short enough
                 // that the card stays a strip across the top of the picture.
-                entry.description?.takeIf { it.isNotBlank() }?.let { synopsis ->
+                // Left out on a narrow page, where the card must end above the play buttons.
+                entry.description?.takeIf { it.isNotBlank() && !narrow }?.let { synopsis ->
                     Text(
                         synopsis,
                         style = tv.own.owntv.ui.theme.stageText(20, 500),

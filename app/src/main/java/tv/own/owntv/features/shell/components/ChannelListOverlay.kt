@@ -362,6 +362,12 @@ internal fun ChannelListPanel(
             ),
             textSize = 16,
             modifier = Modifier.padding(start = 14.mpx, top = 14.mpx),
+            onTap = buildMap {
+                val back = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+                if (back != null) put(stringResource(R.string.content_close)) { back.onBackPressed() }
+                if (outwardHint != null) put(outwardHint.second) { onOutward() }
+                if (guide != null) put(stringResource(R.string.settings_player_ok_guide)) { guideFor = channels.getOrNull(focusedIndex) }
+            },
         )
     }
 }

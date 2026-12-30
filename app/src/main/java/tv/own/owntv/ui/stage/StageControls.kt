@@ -236,10 +236,24 @@ private const val MIN_VOICE_ROW = 232
 /**
  * `.keys`: remote-key hints, 17 px muted, 26 apart; each key a `.kc` cap (14/800 on white 8%). In a
  * narrow column they wrap onto a second line rather than being cut.
+ *
+ * A phone or tablet has no such keys: there, only the hints with something in [onTap] (by label) show, as
+ * buttons that do it. The rest is what a tap or a long press on the item itself already does.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun StageKeyHints(hints: List<Pair<String, String>>, modifier: Modifier = Modifier, textSize: Int = 17) {
+fun StageKeyHints(hints: List<Pair<String, String>>, modifier: Modifier = Modifier, textSize: Int = 17, onTap: Map<String, () -> Unit> = emptyMap()) {
+    if (tv.own.owntv.ui.components.TouchScreen.present) {
+        val buttons = hints.mapNotNull { (_, label) -> onTap[label]?.let { label to it } }
+        if (buttons.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(
+            modifier,
+            horizontalArrangement = Arrangement.spacedBy(12.mpx),
+            verticalArrangement = Arrangement.spacedBy(8.mpx),
+        ) {
+            buttons.forEach { (label, action) -> StageButton(label, onClick = action, height = 56.mpx, textSize = 18) }
+        }
+        return
+    }
     androidx.compose.foundation.layout.FlowRow(
         modifier,
         horizontalArrangement = Arrangement.spacedBy(26.mpx),

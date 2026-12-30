@@ -72,6 +72,8 @@ import tv.own.owntv.ui.components.ChannelLogoTile
 import tv.own.owntv.ui.components.OwnTVIcon
 import tv.own.owntv.ui.components.OwnTVPopup
 import tv.own.owntv.ui.components.OwnTVSpinner
+import tv.own.owntv.ui.components.onTouchTap
+import tv.own.owntv.ui.stage.VideoBlend
 import tv.own.owntv.ui.components.longPressMenuGuard
 import tv.own.owntv.ui.components.trapAllFocusExit
 import tv.own.owntv.ui.format.rememberSystemTimeFormatter
@@ -115,8 +117,10 @@ internal fun GuideVideo(
     previewEngine: tv.own.owntv.player.LivePreviewEngine,
     showVideo: Boolean,
     modifier: Modifier = Modifier,
-    fadeLeft: Boolean = false,
+    /** A tap on the video. */
+    onOpen: () -> Unit = {},
 ) {
+    val blend = tv.own.owntv.ui.stage.videoBlends()
     val previewState by previewEngine.state.collectAsStateWithLifecycle()
     val playing = showVideo && previewState != tv.own.owntv.player.LivePreviewEngine.State.ERROR &&
         previewState != tv.own.owntv.player.LivePreviewEngine.State.IDLE
@@ -125,8 +129,12 @@ internal fun GuideVideo(
     Box(
         modifier
             .aspectRatio(16f / 9f)
-            .drawBehind { drawBoxShadow(videoShadow, 80.mpx.toPx(), r.toPx(), dy = 30.mpx.toPx()) }
-            .clip(RoundedCornerShape(r))
+            .onTouchTap { onOpen() }
+            .then(
+                if (blend) Modifier else Modifier
+                    .drawBehind { drawBoxShadow(videoShadow, 80.mpx.toPx(), r.toPx(), dy = 30.mpx.toPx()) }
+                    .clip(RoundedCornerShape(r)),
+            )
             .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
@@ -138,10 +146,7 @@ internal fun GuideVideo(
         if (playing) tv.own.owntv.player.ExoPreviewSurface(engine = previewEngine, modifier = Modifier.fillMaxSize())
         if (showVideo && previewState == tv.own.owntv.player.LivePreviewEngine.State.LOADING) OwnTVSpinner(sizeDp = 24)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.58f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))))
-        // Blend the left edge into the screen behind.
-        val behind = tv.own.owntv.ui.theme.OwnTVTheme.colors.background
-        if (fadeLeft) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to behind, 0.4f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().drawBehind { drawInnerRing(Color.White.copy(alpha = 0.08f), 1.mpx.toPx(), r.toPx()) })
+        if (blend) VideoBlend() else Box(Modifier.fillMaxSize().drawBehind { drawInnerRing(Color.White.copy(alpha = 0.08f), 1.mpx.toPx(), r.toPx()) })
         if (channel != null) {
             Box(Modifier.align(Alignment.TopStart).padding(start = 20.mpx, top = 18.mpx)) { StageLiveBadge(stringResource(R.string.player_live)) }
             Text(
@@ -210,6 +215,8 @@ internal fun GuideProgrammeBlock(
     details: String?,
     synopsis: String?,
     modifier: Modifier = Modifier,
+    /** Little width: a smaller title, on two lines where there are no key hints below. */
+    narrow: Boolean = false,
 ) {
     val a = stageAccent
     Column(modifier) {
@@ -221,7 +228,8 @@ internal fun GuideProgrammeBlock(
         }
         if (title != null) {
             Text(
-                title, style = stageText(60, 800, (-1.5).mpxSp), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                title, style = if (narrow) stageText(38, 800, (-0.5).mpxSp) else stageText(60, 800, (-1.5).mpxSp), color = StageColors.Text,
+                maxLines = if (narrow && tv.own.owntv.ui.components.TouchScreen.present) 2 else 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 10.mpx, bottom = 6.mpx),
             )
         }

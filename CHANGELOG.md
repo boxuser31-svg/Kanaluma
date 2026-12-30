@@ -8,6 +8,14 @@
 > issues and pull requests) and **Thanks:** (community contributors), each left out when empty. The
 > detail is in the commit itself. Sections before v5.2.2 keep their old form.
 
+## v6.0.1 — 2026-12-30
+
+### 🐛 Fixes
+- **Tablet: Watch, Categories, Program details, Options, Guide and Close are real buttons**
+- **Tablet: tap the small video to watch it full screen, and the category name to change category**
+- **The small video fades into the page, and in the guide it no longer sits under the clock**
+- **Tablet: the programme details in the player and the guide are no longer cut to a few letters**
+
 ## v6.0.0 — 2026-12-29
 
 ### ✨ New features

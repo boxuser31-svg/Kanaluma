@@ -1307,6 +1307,7 @@ fun OwnTVShell(
                     .background(shellBase)
                     // The Stage page, across the whole width — under a docked rail's reserve too.
                     // Over a picture it draws only the Accent light; the picture shows through.
+                    .then(with(tv.own.owntv.ui.stage.StagePage) { Modifier.stagePageBounds() })
                     .stageBackground(tv.own.owntv.ui.theme.stageAccent.accent),
             ) {
                 // Live TV's view (List / Guide), and how a guide — the TV Guide or Live TV's Guide view —
@@ -1663,7 +1664,7 @@ fun OwnTVShell(
                 },
                 audioBar = audioBarContent,
                 playlistLabel = playlistLabel,
-                playlistInteractive = playlists.size > 1,
+                playlistInteractive = playlists.size > 1 || tv.own.owntv.ui.components.TouchScreen.present,
                 onPlaylistClick = { showPlaylistPicker = true },
                 // Out of reach from deep in a list: from the rail or on Home only.
                 pillsFocusable = focusedLayer == ShellLayer.SIDEBAR || clusterFocused || selectedSection == MainSection.HOME,

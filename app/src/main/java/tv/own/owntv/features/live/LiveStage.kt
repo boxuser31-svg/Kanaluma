@@ -72,6 +72,7 @@ import tv.own.owntv.features.home.timeLeftText
 import tv.own.owntv.ui.components.ChannelLogoTile
 import tv.own.owntv.ui.components.OwnTVIcon
 import tv.own.owntv.ui.components.OwnTVSpinner
+import tv.own.owntv.ui.components.onTouchTap
 import tv.own.owntv.ui.components.trapVerticalFocusExit
 import tv.own.owntv.ui.format.rememberSystemTimeFormatter
 import tv.own.owntv.ui.stage.shownColor
@@ -88,6 +89,7 @@ import tv.own.owntv.ui.stage.StageSurface
 import tv.own.owntv.ui.stage.StageTag
 import tv.own.owntv.ui.stage.drawBoxShadow
 import tv.own.owntv.ui.stage.drawInnerRing
+import tv.own.owntv.ui.stage.VideoBlend
 import tv.own.owntv.ui.stage.stageGlass
 import tv.own.owntv.ui.stage.stageSelectedBar
 import tv.own.owntv.ui.theme.StageColors
@@ -107,11 +109,11 @@ private val Tabular = "tnum"
 
 /** "Live TV" 46/800, then the crumb: "‹ **Sky Cinema** · 9 channels" (no ‹ when the column is on screen). */
 @Composable
-internal fun LiveHeader(category: String, count: Int?, showChevron: Boolean, modifier: Modifier = Modifier) {
+internal fun LiveHeader(category: String, count: Int?, showChevron: Boolean, modifier: Modifier = Modifier, onCategories: () -> Unit = {}) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(22.mpx), verticalAlignment = Alignment.Bottom) {
         Text(stringResource(R.string.common_nav_live_tv), style = stageText(46, 800, (-1).mpxSp), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(
-            Modifier.padding(bottom = 3.mpx),
+            Modifier.then(if (showChevron) Modifier.onTouchTap { onCategories() } else Modifier).padding(bottom = 3.mpx),
             horizontalArrangement = Arrangement.spacedBy(12.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -268,7 +270,10 @@ internal fun LiveStagePane(
     singleSessionBlocked: Boolean,
     showNumber: Boolean,
     modifier: Modifier = Modifier,
+    /** A tap on the video. */
+    onOpen: () -> Unit = {},
 ) {
+    val blend = tv.own.owntv.ui.stage.videoBlends()
     val previewState by previewEngine.state.collectAsStateWithLifecycle()
     val streamChips by previewEngine.streamChips.collectAsStateWithLifecycle()
     val playing = showVideo && previewState != tv.own.owntv.player.LivePreviewEngine.State.ERROR &&
@@ -281,10 +286,12 @@ internal fun LiveStagePane(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .drawBehind {
-                    drawBoxShadow(videoShadow, 80.mpx.toPx(), videoR.toPx(), dy = 30.mpx.toPx())
-                }
-                .clip(RoundedCornerShape(videoR))
+                .onTouchTap { onOpen() }
+                .then(
+                    if (blend) Modifier else Modifier
+                        .drawBehind { drawBoxShadow(videoShadow, 80.mpx.toPx(), videoR.toPx(), dy = 30.mpx.toPx()) }
+                        .clip(RoundedCornerShape(videoR)),
+                )
                 .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
@@ -299,7 +306,7 @@ internal fun LiveStagePane(
             if (loading) OwnTVSpinner(sizeDp = 28)
             // `.shade`: black 72% at the bottom, clear by 42% up — a video-sized gradient, one pass.
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.58f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))))
-            Box(Modifier.fillMaxSize().drawBehind { drawInnerRing(Color.White.copy(alpha = 0.08f), 1.mpx.toPx(), videoR.toPx()) })
+            if (blend) VideoBlend() else Box(Modifier.fillMaxSize().drawBehind { drawInnerRing(Color.White.copy(alpha = 0.08f), 1.mpx.toPx(), videoR.toPx()) })
             if (channel != null) {
                 Box(Modifier.align(Alignment.TopStart).padding(start = 24.mpx, top = 22.mpx)) { StageLiveBadge(stringResource(R.string.player_live)) }
                 if (playing && streamChips.isNotEmpty()) {

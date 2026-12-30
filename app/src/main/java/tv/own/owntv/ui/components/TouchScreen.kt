@@ -59,6 +59,13 @@ object TouchScreen {
     }
 }
 
+/** True when the page is narrower than the design allows for: a tablet's squarer screen, or a large UI Zoom. */
+@Composable
+fun narrowPage(): Boolean {
+    val width = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
+    return width > 0 && with(androidx.compose.ui.platform.LocalDensity.current) { width.toDp() } < 900.dp
+}
+
 /** A tap, and optionally a long press, on something a remote reaches another way. Children come first. */
 @Composable
 fun Modifier.onTouchTap(onLongPress: ((Offset) -> Unit)? = null, onTap: (Offset) -> Unit): Modifier {

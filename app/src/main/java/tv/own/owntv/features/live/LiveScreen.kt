@@ -612,6 +612,19 @@ fun LiveScreen(
             HorizontalDirection.END.arrow(layoutDirection) to stringResource(R.string.content_programme_details),
             stringResource(R.string.content_key_hold_ok) to stringResource(R.string.content_key_options),
         )
+        val watchPane: (tv.own.owntv.core.database.entity.ChannelEntity) -> Unit = { ch ->
+            vm.watchFullscreen(ch, channels.itemSnapshotList.items.filterNotNull())
+            if (!externalPlayerOn) onFullscreen()
+        }
+        // The same on a phone or tablet, as buttons, for the channel in the preview.
+        val hintTaps = buildMap<String, () -> Unit> {
+            if (!separate) put(liveHints[1].second) { openCategories() }
+            previewChannel?.let { ch ->
+                put(liveHints[0].second) { watchPane(ch) }
+                put(liveHints[2].second) { contextChannelId = ch.id; programmeDay = 0; programmeDetails = ch }
+                put(liveHints[3].second) { contextChannel = ch; contextChannelId = ch.id }
+            }
+        }
         val gapCat = fx(26)
         val gapStage = if (separate) fx(30) else fx(34)
         val colW: Dp
@@ -677,6 +690,7 @@ fun LiveScreen(
                 category = headerLabel,
                 count = count.takeUnless { selectedItem?.sealed == true },
                 showChevron = !separate && lockedKey == null,
+                onCategories = { openCategories() },
                 modifier = Modifier.padding(start = fx(84), top = 52.mpx).width(listX - fx(84) + listWidth),
             )
             // Header tools + channel list: one focus group.
@@ -887,7 +901,7 @@ fun LiveScreen(
                 // With the preview off the hints stay under the list, where there is nothing else to hold them.
                 if (lockedKey == null && !previewShown) {
                     tv.own.owntv.ui.stage.StageKeyHints(
-                        liveHints,
+                        liveHints, onTap = hintTaps,
                         // A clear gap under the list, and 40 from the bottom rather than the design's 26:
                         // TV panels overscan the very edge away.
                         modifier = Modifier.padding(start = 16.mpx, top = 22.mpx, bottom = 40.mpx),
@@ -898,7 +912,7 @@ fun LiveScreen(
             // Under the preview, bottom right, so the list runs down to the bottom edge.
             if (lockedKey == null && previewShown) {
                 tv.own.owntv.ui.stage.StageKeyHints(
-                    liveHints,
+                    liveHints, onTap = hintTaps,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(end = margin, bottom = 40.mpx),
                 )
             }
@@ -918,6 +932,7 @@ fun LiveScreen(
                 showVideo = effectivePreview && (!previewOnOk || paneChannel != null),
                 singleSessionBlocked = previewBlockedSingleSession,
                 showNumber = showChannelNumbers,
+                onOpen = { videoChannel?.let(watchPane) },
                 modifier = Modifier
                     .padding(start = screenW - margin - stageW, top = 120.mpx)
                     .width(stageW),

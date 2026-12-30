@@ -537,12 +537,18 @@ fun EpgScreen(
         }
         val shown = full ?: topProgramme
 
+        val narrow = tv.own.owntv.ui.components.narrowPage()
         Column(Modifier.fillMaxSize()) {
         // Top (44 → 404): the video, and beside it the programme under the cursor.
         Row(Modifier.padding(start = fx(64), end = fx(64), top = 44.mpx).fillMaxWidth().height(360.mpx)) {
-        GuideCover(channel = topChannel, title = shown?.title, artUrl = rememberProgrammeArt(shown), modifier = Modifier.width(240.mpx).fillMaxHeight())
+        GuideCover(channel = topChannel, title = shown?.title, artUrl = rememberProgrammeArt(shown), modifier = if (narrow) Modifier.align(Alignment.Bottom).width(184.mpx).height(276.mpx) else Modifier.width(240.mpx).fillMaxHeight())
         // … and the programme under the cursor, with what it can do.
-        Box(Modifier.weight(1f).fillMaxHeight()) {
+        Box(
+            // A tap on it opens what Hold OK does: the programme's menu, or the channel's without a programme.
+            Modifier.weight(1f).fillMaxHeight().onTouchTap {
+                if (topChannel != null) { if (topProgramme != null) menuFor = topChannel to topProgramme else channelMenuFor = topChannel }
+            },
+        ) {
             if (topChannel != null) {
                 val chName = ProviderTags.parse(topChannel.name).name
                 GuideProgrammeBlock(
@@ -550,7 +556,9 @@ fun EpgScreen(
                     title = shown?.title ?: chName,
                     details = if (shown == null) stringResource(R.string.content_epg_no_programme) else programmeDetailsLine(shown),
                     synopsis = shown?.description,
-                    modifier = Modifier.padding(start = 46.mpx, top = 40.mpx).widthIn(max = 1080.mpx),
+                    narrow = narrow,
+                    // Narrow, it reaches under the pills at the top right, so it starts below them.
+                    modifier = if (narrow) Modifier.padding(start = 28.mpx, top = 84.mpx, end = 12.mpx) else Modifier.padding(start = 46.mpx, top = 40.mpx, end = 40.mpx).widthIn(max = 1080.mpx),
                 )
             }
             // The key hints at the bottom right of the top area, level with the video's bottom edge.
@@ -563,8 +571,9 @@ fun EpgScreen(
             nowTitle = videoChannel?.let { ch -> programmeAt(vm.cachedProgrammes(ch), liveNow)?.takeIf { liveNow < it.stopMs }?.title },
             previewEngine = liveVm.previewEngine,
             showVideo = effectivePreview && previewArmed,
-            modifier = Modifier.width(640.mpx),
-            fadeLeft = true,
+            onOpen = { videoChannel?.let(watch) },
+            // Below the pills and the clock at the top right, not under them.
+            modifier = Modifier.align(Alignment.Bottom).width(490.mpx),
         )
 
         }

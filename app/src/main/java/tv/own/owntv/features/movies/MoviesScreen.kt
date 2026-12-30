@@ -67,7 +67,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -643,13 +642,13 @@ fun MoviesScreen(
                     titleInfo?.let { info -> info.backdropUrl ?: info.posterUrl.takeIf { selectedMovieMeta?.movieId == selectedMovie?.id } },
                     series = false, modifier = Modifier.align(Alignment.TopEnd), hidden = trailerShowing,
                 )
-                // The highlight at rest on a title: its trailer, silent, in the picture's corner above the posters.
+                // The highlight at rest on a title: its trailer, across the whole top behind the title.
                 val trailer = rememberRestedTrailer(
                     id = selectedMovie?.id,
                     stored = selectedMovieMeta?.takeIf { it.movieId == selectedMovie?.id && metadataMode.enrich }?.cache?.trailerKey,
                     allowed = tv.own.owntv.ui.theme.LookOptions.trailers && trailersAllowed && titlesFocused && !categoriesOpen && contextMovie == null && trailerVideoKey == null,
                 )
-                if (trailer != null) VodTrailer(trailer, { trailerShowing = it }, Modifier.align(Alignment.TopEnd).height(toolTop).aspectRatio(16f / 9f))
+                if (trailer != null) VodTrailer(trailer, { trailerShowing = it }, Modifier.fillMaxWidth().height(toolTop))
                 VodHeader(
                     section = stringResource(R.string.common_nav_movies), category = headerLabel, count = vodCount(false, count).takeUnless { sealed },
                     showChevron = true, modifier = Modifier.padding(start = fx(84), top = 52.mpx).width(fx(900)),

@@ -11,7 +11,7 @@ enum class PageColour { CHARCOAL, ROYAL_BLUE }
 
 /**
  * This app's own looks, beside core's settings: the page colour, whether the menu runs along the top, and
- * whether a silent trailer plays beside a title in Movies and Series. Royal blue with the menu along the top until
+ * whether a trailer plays behind a title in Movies and Series. Royal blue with the menu along the top until
  * the user picks something else. Kept on the device in their own file; a backup has them (LookBackup).
  */
 object LookOptions {

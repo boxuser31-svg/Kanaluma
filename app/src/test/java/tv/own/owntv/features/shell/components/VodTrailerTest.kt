@@ -14,7 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** When a title's silent trailer plays, and that moving on ends it at once. */
+/** When a title's trailer plays, and that moving on ends it at once. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class VodTrailerTest {

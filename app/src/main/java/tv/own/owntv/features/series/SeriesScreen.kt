@@ -717,13 +717,13 @@ private fun SeriesGrid(
                     titleInfo?.let { info -> info.backdropUrl ?: info.posterUrl.takeIf { selectedSeriesMeta?.seriesId == selectedSeries?.id } },
                     series = true, modifier = Modifier.align(Alignment.TopEnd), hidden = trailerShowing,
                 )
-                // The highlight at rest on a title: its trailer, silent, in the picture's corner above the posters.
+                // The highlight at rest on a title: its trailer, across the whole top behind the title.
                 val trailer = rememberRestedTrailer(
                     id = selectedSeries?.id,
                     stored = selectedSeriesMeta?.takeIf { it.seriesId == selectedSeries?.id && metadataMode.enrich }?.cache?.trailerKey,
                     allowed = tv.own.owntv.ui.theme.LookOptions.trailers && trailersAllowed && titlesFocused && !categoriesOpen && contextSeries == null && trailerVideoKey == null,
                 )
-                if (trailer != null) VodTrailer(trailer, { trailerShowing = it }, Modifier.align(Alignment.TopEnd).height(toolTop).aspectRatio(16f / 9f))
+                if (trailer != null) VodTrailer(trailer, { trailerShowing = it }, Modifier.fillMaxWidth().height(toolTop))
                 VodHeader(
                     section = stringResource(R.string.common_nav_series), category = headerLabel, count = vodCount(true, count).takeUnless { sealed },
                     showChevron = true, modifier = Modifier.padding(start = fx(84), top = 52.mpx).width(fx(900)),

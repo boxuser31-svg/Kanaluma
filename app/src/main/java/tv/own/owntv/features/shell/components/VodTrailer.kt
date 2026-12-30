@@ -3,7 +3,10 @@ package tv.own.owntv.features.shell.components
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -12,7 +15,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.viewinterop.AndroidView
@@ -26,11 +31,15 @@ import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFram
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
 import kotlinx.coroutines.delay
 import tv.own.owntv.core.metadata.TrailerKeys
+import tv.own.owntv.ui.stage.backdropLeftWash
+import tv.own.owntv.ui.theme.StageColors
+import tv.own.owntv.ui.theme.gradientWash
 
 /*
- * The silent trailer beside a title's name in Cinematic Movies and Series. Nothing is made until the
+ * The trailer behind a title's name in Cinematic Movies and Series, across the whole top of the screen. Nothing is made until the
  * highlight has rested on a title for a while, and everything is let go when it moves on, so browsing
- * costs nothing. It sits above the posters, uncovered: a box composes video under other things frame by frame.
+ * costs nothing. It ends above the posters: a box composes video under other things frame by frame,
+ * so only the title and the fade lie over it.
  */
 
 /** How long the highlight rests on a title before its trailer starts. */
@@ -53,7 +62,10 @@ internal fun rememberRestedTrailer(id: Long?, stored: String?, allowed: Boolean)
     return stored.takeIf { may && id != null && rested == id }
 }
 
-/** Plays the first of [stored]'s videos that can play here, without sound, once. [onShowing] says when there is a picture. */
+/**
+ * Plays the first of [stored]'s videos that can play here, once, with its sound. It is as wide as [modifier] and cut
+ * to its height. [onShowing] says when there is a picture.
+ */
 @Composable
 internal fun VodTrailer(stored: String, onShowing: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -72,12 +84,12 @@ internal fun VodTrailer(stored: String, onShowing: (Boolean) -> Unit, modifier: 
             }
         }.getOrNull()
     } ?: return
+    var showing by remember(view) { mutableStateOf(false) }
     DisposableEffect(view) {
-        fun show(on: Boolean) { view.alpha = if (on) 1f else 0f; onShowing(on) }
+        fun show(on: Boolean) { view.alpha = if (on) 1f else 0f; showing = on; onShowing(on) }
         var at = 0
         val listener = object : AbstractYouTubePlayerListener() {
             override fun onReady(youTubePlayer: YouTubePlayer) {
-                youTubePlayer.mute()
                 keys.firstOrNull()?.let { youTubePlayer.loadVideo(it, 0f) }
             }
 
@@ -95,10 +107,26 @@ internal fun VodTrailer(stored: String, onShowing: (Boolean) -> Unit, modifier: 
                 if (++at < keys.size) youTubePlayer.loadVideo(keys[at], 0f)
             }
         }
-        val options = IFramePlayerOptions.Builder(context).controls(0).fullscreen(0).rel(0).ivLoadPolicy(3).ccLoadPolicy(0).mute(1).build()
+        val options = IFramePlayerOptions.Builder(context).controls(0).fullscreen(0).rel(0).ivLoadPolicy(3).ccLoadPolicy(0).build()
         runCatching { view.initialize(listener, options) }
         onDispose { onShowing(false); runCatching { view.release() } }
     }
     // Other videos bring another view, which AndroidView only takes when it starts over.
-    Box(modifier) { key(view) { AndroidView(factory = { view }, modifier = Modifier.fillMaxSize()) } }
+    Box(modifier.clipToBounds()) {
+        key(view) {
+            // The whole picture is 16:9; the strip shows its part just above the middle, where faces mostly are.
+            AndroidView(
+                factory = { view },
+                modifier = Modifier.fillMaxWidth().wrapContentHeight(BiasAlignment.Vertical(-0.3f), unbounded = true).aspectRatio(16f / 9f),
+            )
+        }
+        if (showing) {
+            // The picture fades into the page: to the left, so that the title stays readable, and down to the posters.
+            val wash = StageColors.Wash
+            Box(
+                Modifier.fillMaxSize().backdropLeftWash(0f to 0.9f, 0.34f to 0.7f, 0.62f to 0.15f, 0.8f to 0f, 1f to 0f)
+                    .gradientWash(true, 0f to wash.copy(alpha = 0f), 0.55f to wash.copy(alpha = 0f), 1f to wash),
+            )
+        }
+    }
 }

@@ -43,6 +43,8 @@ import tv.own.owntv.features.shell.components.VodFixedSortTool
 import tv.own.owntv.features.shell.components.VodStepper
 import tv.own.owntv.features.shell.components.VodTitleInfo
 import tv.own.owntv.features.shell.components.VodToolHeight
+import tv.own.owntv.features.shell.components.VodTrailer
+import tv.own.owntv.features.shell.components.rememberRestedTrailer
 import tv.own.owntv.features.shell.components.awaitNextList
 import tv.own.owntv.features.shell.components.cinematicQualityBadges
 import tv.own.owntv.features.shell.components.vodCategoryEntries
@@ -65,6 +67,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -157,6 +160,8 @@ fun MoviesScreen(
     lockedKey: LiveKey? = null,
     /** Hands the shell this screen's way in from the rail (Separate: the open category; Cinematic: the title). */
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
+    /** False while something else plays (a video, or music in the background): no trailer then. */
+    trailersAllowed: Boolean = true,
 ) {
     val vm: MovieViewModel = koinViewModel()
     val lockVm: tv.own.owntv.features.categorylock.CategoryLockViewModel = koinViewModel()
@@ -628,12 +633,20 @@ fun MoviesScreen(
         if (cinematic) {
             val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else VodHeroHeight
             val toolTop = 122.mpx + heroH
+            var trailerShowing by remember { mutableStateOf(false) }
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 VodCinematicBackdrop(
                     // The poster where there is no wide picture, once that is known.
                     titleInfo?.let { info -> info.backdropUrl ?: info.posterUrl.takeIf { selectedMovieMeta?.movieId == selectedMovie?.id } },
-                    series = false, modifier = Modifier.align(Alignment.TopEnd),
+                    series = false, modifier = Modifier.align(Alignment.TopEnd), hidden = trailerShowing,
                 )
+                // The highlight at rest on a title: its trailer, silent, in the picture's corner above the posters.
+                val trailer = rememberRestedTrailer(
+                    id = selectedMovie?.id,
+                    stored = selectedMovieMeta?.takeIf { it.movieId == selectedMovie?.id && metadataMode.enrich }?.cache?.trailerKey,
+                    allowed = tv.own.owntv.ui.theme.LookOptions.trailers && trailersAllowed && titlesFocused && !categoriesOpen && contextMovie == null && trailerVideoKey == null,
+                )
+                if (trailer != null) VodTrailer(trailer, { trailerShowing = it }, Modifier.align(Alignment.TopEnd).height(toolTop).aspectRatio(16f / 9f))
                 VodHeader(
                     section = stringResource(R.string.common_nav_movies), category = headerLabel, count = vodCount(false, count).takeUnless { sealed },
                     showChevron = true, modifier = Modifier.padding(start = fx(84), top = 52.mpx).width(fx(900)),

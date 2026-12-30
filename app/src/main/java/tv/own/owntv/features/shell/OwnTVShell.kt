@@ -1548,6 +1548,7 @@ fun OwnTVShell(
                             restoreFocus = restoreFocus,
                             onRestored = { restoreFocus = false },
                             onEntryHook = { vodEntry = it },
+                            trailersAllowed = playerMode == PlayerMode.NONE,
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -1557,6 +1558,7 @@ fun OwnTVShell(
                             restoreFocus = restoreFocus,
                             onRestored = { restoreFocus = false },
                             onEntryHook = { vodEntry = it },
+                            trailersAllowed = playerMode == PlayerMode.NONE,
                             modifier = Modifier.fillMaxSize(),
                         )
 

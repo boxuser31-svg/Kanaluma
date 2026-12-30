@@ -4,6 +4,7 @@ import tv.own.owntv.ui.theme.stageTone
 import tv.own.owntv.ui.stage.StageTitleArt
 import tv.own.owntv.ui.stage.backdropLeftWash
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -185,7 +186,9 @@ private const val BACKDROP_SETTLE_MS = 260L
  * the page on its left (34%) and bottom (38%), under the left and bottom washes so the hero always reads.
  */
 @Composable
-internal fun VodCinematicBackdrop(url: String?, series: Boolean, modifier: Modifier = Modifier) {
+internal fun VodCinematicBackdrop(url: String?, series: Boolean, modifier: Modifier = Modifier, hidden: Boolean = false) {
+    // Fades away under a playing trailer.
+    val shown by animateFloatAsState(if (hidden) 0f else 1f, ownTvTween(420), label = "vodBackdropShown")
     var settled by remember { mutableStateOf(url) }
     // Art already shown once is in the image cache: it swaps at once; only new art waits the settle.
     val seen = remember { HashSet<String>() }
@@ -199,7 +202,7 @@ internal fun VodCinematicBackdrop(url: String?, series: Boolean, modifier: Modif
     val wash = StageColors.Wash
     // object-position 30% 40% (Movies) / 100% 40% (Series), as drawn.
     val focus = BiasAlignment(if (series) 1f else -0.4f, -0.2f)
-    Box(modifier.fillMaxWidth(1400f / 1920f).aspectRatio(1400f / 720f).dissolveEdges(start = 0.34f, bottom = 0.38f)) {
+    Box(modifier.graphicsLayer { alpha = shown }.fillMaxWidth(1400f / 1920f).aspectRatio(1400f / 720f).dissolveEdges(start = 0.34f, bottom = 0.38f)) {
         Crossfade(targetState = settled, animationSpec = ownTvTween(420), label = "vodBackdrop") { u ->
             if (!u.isNullOrBlank()) {
                 AsyncImage(model = u, contentDescription = null, contentScale = ContentScale.Crop, alignment = focus, modifier = Modifier.fillMaxSize())

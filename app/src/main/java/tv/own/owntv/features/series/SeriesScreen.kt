@@ -41,6 +41,8 @@ import tv.own.owntv.features.shell.components.VodRowGap
 import tv.own.owntv.features.shell.components.VodSortMenu
 import tv.own.owntv.features.shell.components.VodSortTool
 import tv.own.owntv.features.shell.components.VodToolHeight
+import tv.own.owntv.features.shell.components.VodTrailer
+import tv.own.owntv.features.shell.components.rememberRestedTrailer
 import tv.own.owntv.features.shell.components.VodFixedSortTool
 import tv.own.owntv.features.shell.components.VodStepper
 import tv.own.owntv.features.shell.components.VodTitleInfo
@@ -86,7 +88,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -188,6 +189,8 @@ fun SeriesScreen(
     lockedKey: LiveKey? = null,
     /** Hands the shell this screen's way in from the rail (Separate: the open category; Cinematic: the title). */
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
+    /** False while something else plays (a video, or music in the background): no trailer then. */
+    trailersAllowed: Boolean = true,
 ) {
     val vm: SeriesViewModel = koinViewModel()
     // Locking and unlocking are one pair: the pin belongs to this screen's lifetime, not to the view
@@ -235,6 +238,7 @@ fun SeriesScreen(
             onRestoredSelected = { returnToShowId = null; returnToIndex = -1 },
             lockedKey = lockedKey,
             onEntryHook = onEntryHook,
+            trailersAllowed = trailersAllowed,
             modifier = modifier,
         )
     }
@@ -265,6 +269,7 @@ private fun SeriesGrid(
     lockedKey: LiveKey? = null,
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
     modifier: Modifier,
+    trailersAllowed: Boolean = true,
 ) {
     val alreadyDownloadedMessage = stringResource(R.string.content_already_downloaded)
     val refetchingTmdbMessage = stringResource(R.string.content_refetching_tmdb)
@@ -702,12 +707,20 @@ private fun SeriesGrid(
         if (cinematic) {
             val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else VodHeroHeight
             val toolTop = 122.mpx + heroH
+            var trailerShowing by remember { mutableStateOf(false) }
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 VodCinematicBackdrop(
                     // The poster where there is no wide picture, once that is known.
                     titleInfo?.let { info -> info.backdropUrl ?: info.posterUrl.takeIf { selectedSeriesMeta?.seriesId == selectedSeries?.id } },
-                    series = true, modifier = Modifier.align(Alignment.TopEnd),
+                    series = true, modifier = Modifier.align(Alignment.TopEnd), hidden = trailerShowing,
                 )
+                // The highlight at rest on a title: its trailer, silent, in the picture's corner above the posters.
+                val trailer = rememberRestedTrailer(
+                    id = selectedSeries?.id,
+                    stored = selectedSeriesMeta?.takeIf { it.seriesId == selectedSeries?.id && metadataMode.enrich }?.cache?.trailerKey,
+                    allowed = tv.own.owntv.ui.theme.LookOptions.trailers && trailersAllowed && titlesFocused && !categoriesOpen && contextSeries == null && trailerVideoKey == null,
+                )
+                if (trailer != null) VodTrailer(trailer, { trailerShowing = it }, Modifier.align(Alignment.TopEnd).height(toolTop).aspectRatio(16f / 9f))
                 VodHeader(
                     section = stringResource(R.string.common_nav_series), category = headerLabel, count = vodCount(true, count).takeUnless { sealed },
                     showChevron = true, modifier = Modifier.padding(start = fx(84), top = 52.mpx).width(fx(900)),

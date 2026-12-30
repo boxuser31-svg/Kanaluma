@@ -22,24 +22,36 @@ import tv.own.owntv.core.live.hasFixedOrder
 import tv.own.owntv.features.live.edgeScrollSpec
 import tv.own.owntv.features.shell.components.VodCinematicBackdrop
 import tv.own.owntv.features.shell.components.VodDetailsCard
+import tv.own.owntv.features.shell.components.VodFocusPark
+import tv.own.owntv.features.shell.components.VodFocusParkSpot
+import tv.own.owntv.features.shell.components.VodGridStepper
 import tv.own.owntv.features.shell.components.VodGroupDetails
 import tv.own.owntv.features.shell.components.VodGroupLibrary
 import tv.own.owntv.features.shell.components.VodGroupOrganise
 import tv.own.owntv.features.shell.components.VodGroupWatch
 import tv.own.owntv.features.shell.components.VodHeader
 import tv.own.owntv.features.shell.components.VodHero
+import tv.own.owntv.features.shell.components.VodHeroHeight
 import tv.own.owntv.features.shell.components.VodListRow
+import tv.own.owntv.features.shell.components.VodListRowHeight
 import tv.own.owntv.features.shell.components.VodOptionsMenu
 import tv.own.owntv.features.shell.components.VodPosterArt
+import tv.own.owntv.features.shell.components.VodPosterPlaceholder
+import tv.own.owntv.features.shell.components.VodRowGap
 import tv.own.owntv.features.shell.components.VodSortMenu
 import tv.own.owntv.features.shell.components.VodSortTool
+import tv.own.owntv.features.shell.components.VodToolHeight
 import tv.own.owntv.features.shell.components.VodFixedSortTool
 import tv.own.owntv.features.shell.components.VodStepper
 import tv.own.owntv.features.shell.components.VodTitleInfo
+import tv.own.owntv.features.shell.components.awaitNextList
 import tv.own.owntv.features.shell.components.cinematicQualityBadges
 import tv.own.owntv.features.shell.components.vodCategoryEntries
+import tv.own.owntv.features.shell.components.vodCaptionHeight
 import tv.own.owntv.features.shell.components.vodCount
+import tv.own.owntv.features.shell.components.showItem
 import tv.own.owntv.features.shell.components.vodLine
+import tv.own.owntv.features.shell.components.vodPosterHeight
 import tv.own.owntv.features.shell.components.vodRating
 import tv.own.owntv.features.shell.components.vodSortLabel
 import tv.own.owntv.features.shell.components.VodMeta
@@ -99,6 +111,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -121,6 +134,7 @@ import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import tv.own.owntv.features.live.LiveRailItem
 import tv.own.owntv.features.live.displayLabel
@@ -343,9 +357,11 @@ private fun SeriesGrid(
     // The List view scrolls a LazyListState, the grids (Cinematic and Separate) a LazyGridState.
     val usesList = viewMode == SettingsRepository.VodViewMode.LIST
     suspend fun scrollToIndex(i: Int) {
-        runCatching { if (usesList) effectiveListState.scrollToItem(i) else effectiveGridState.scrollToItem(i) }
+        runCatching { if (usesList) effectiveListState.scrollToItem(i) else effectiveGridState.showItem(i) }
     }
+    val currentGridState by rememberUpdatedState(effectiveGridState)
     val stepper = remember { VodStepper(scope) { effectiveListState } }
+    val gridStepper = remember { VodGridStepper(scope, { series.peek(it) != null }) { currentGridState } }
     val playlistMarks by vm.playlistMarks.collectAsStateWithLifecycle()
     // Separate keeps the categories on screen; Cinematic opens them as a sheet (◀, or the Categories tool).
     var categoriesOpen by remember { mutableStateOf(false) }
@@ -357,6 +373,17 @@ private fun SeriesGrid(
         .collectAsStateWithLifecycle()
     val catListState = androidx.compose.foundation.lazy.rememberLazyListState()
     var gridPaneFocused by remember { mutableStateOf(false) }
+    // The titles themselves; the pane above also holds the search field and the tools.
+    var titlesFocused by remember { mutableStateOf(false) }
+    // Where focus waits while another category's titles load (see [VodFocusPark]).
+    val park = remember { VodFocusPark() }
+    // The category whose titles are in the list: just after a pick it still holds the old one's.
+    var shownKey by remember { mutableStateOf(selectedKey) }
+    LaunchedEffect(selectedKey) {
+        if (shownKey != selectedKey) series.awaitNextList { it.id }
+        shownKey = selectedKey
+    }
+    var focusTitlesJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var railPaneFocused by remember { mutableStateOf(false) }
     // Tiles the provider gave no artwork for: ask for the TMDB poster already cached from an earlier
     // focus, so the placeholder is only shown when nothing at all is known (mirrors Movies).
@@ -443,8 +470,8 @@ private fun SeriesGrid(
 
         val targetId = contextSeriesId
         if (targetId == null) { contextSeriesIndex = -1; return@LaunchedEffect }
-        val items = series.itemSnapshotList.items
-        val idx = items.indexOfFirst { it.id == targetId }
+        // By position, placeholders included: `items` leaves out pages not loaded and shifts the index.
+        val idx = series.itemSnapshotList.indexOfFirst { it?.id == targetId }
         if (idx >= 0) {
             scrollToIndex(idx)
             withFrameNanos { }
@@ -455,8 +482,8 @@ private fun SeriesGrid(
             if (settled.isEmpty()) {
                 runCatching { firstItemFocus.requestFocus() }
             } else {
-                val neighbor = settled.getOrNull(contextSeriesIndex.coerceAtLeast(0)) ?: settled.last()
-                val neighborIdx = items.indexOfFirst { it.id == neighbor.id }.coerceAtLeast(0)
+                val neighbor = series.itemSnapshotList.getOrNull(contextSeriesIndex.coerceAtLeast(0)) ?: settled.last()
+                val neighborIdx = series.itemSnapshotList.indexOfFirst { it?.id == neighbor.id }.coerceAtLeast(0)
                 scrollToIndex(neighborIdx)
                 contextSeriesId = neighbor.id
                 withFrameNanos { }
@@ -475,16 +502,20 @@ private fun SeriesGrid(
     // From the categories to the shows: the remembered one, else the first; a locked one's Enter PIN button; else the search field.
     fun focusTitles() {
         val targetId = if (rememberSeries) perCategorySeriesIds[selectedKey] ?: selectedSeries?.id else selectedSeries?.id
-        scope.launch {
+        focusTitlesJob?.cancel()
+        // Never on a title of the category just left: it goes away when the new titles arrive.
+        if (shownKey != selectedKey) park.take()
+        focusTitlesJob = scope.launch {
+            snapshotFlow { shownKey == selectedKey }.first { it }
+            withFrameNanos { }
             if (series.itemCount > 0) {
-                val targetIdx = targetId?.let { id -> series.itemSnapshotList.items.indexOfFirst { it.id == id }.takeIf { it >= 0 } } ?: 0
+                val targetIdx = targetId?.let { id -> series.itemSnapshotList.indexOfFirst { it?.id == id }.takeIf { it >= 0 } } ?: 0
                 scrollToIndex(targetIdx)
                 withFrameNanos { }
-                // A category just picked is still loading: the first attempt can land on a title of the
-                // old list, which then vanishes and drops focus to the rail. So keep watching for about
-                // 0.7 s and take focus back whenever the titles lost it.
+                // Watch for about 0.7 s and take focus back whenever the titles lost it. A key press ends
+                // it (paneModifier).
                 repeat(40) {
-                    if (!gridPaneFocused) {
+                    if (!titlesFocused) {
                         if (!(targetId != null && focusCurrentTitle())) runCatching { firstItemFocus.requestFocus() }
                     }
                     withFrameNanos { }
@@ -572,6 +603,16 @@ private fun SeriesGrid(
     // The toolbar and the titles: one focus group, entered on a title, never the search field.
     val paneModifier = Modifier
         .onFocusChanged { gridPaneFocused = it.hasFocus }
+        .onPreviewKeyEvent { e ->
+            when {
+                e.type != KeyEventType.KeyDown -> false
+                // Still waiting for the titles: the key has nothing to act on yet.
+                park.focused -> true
+                // Between two posters the remote's ▲▼ belong to the grid, whatever holds focus for that moment.
+                gridStepper.target != null && !titlesFocused && (e.key == Key.DirectionUp || e.key == Key.DirectionDown) -> true
+                else -> { focusTitlesJob?.cancel(); false }
+            }
+        }
         .chNavPaging(
             enabled = chNavEnabled,
             upSkip = chNavUpSkip,
@@ -581,18 +622,20 @@ private fun SeriesGrid(
             // pointless and janks, so disable long-press there — short-press skipping stays.
             longPressEnabled = { selectedKey != LiveKey.All },
             lastIndex = { series.itemCount - 1 },
-            currentTargetIndex = {
+            currentTargetIndex = target@{
+                gridStepper.target?.let { return@target it }
                 val sel = selectedSeries
-                val idx = if (sel != null) series.itemSnapshotList.items.indexOfFirst { it.id == sel.id } else -1
+                val idx = if (sel != null) series.itemSnapshotList.indexOfFirst { it?.id == sel.id } else -1
                 if (idx >= 0) idx
                 else if (usesList) effectiveListState.firstVisibleItemIndex
                 else effectiveGridState.firstVisibleItemIndex
             },
             onJumpToIndex = { idx ->
+                if (!usesList) gridStepper.stepTo(idx)
                 // Scroll the target into view, then set it as the selected show so selFocus binds to it
                 // (gridFocusTarget keys on selectedSeries.id), and request focus after one frame.
-                scope.launch {
-                    val item = series.itemSnapshotList.items.getOrNull(idx)
+                else scope.launch {
+                    val item = series.itemSnapshotList.getOrNull(idx)
                     scrollToIndex(idx)
                     withFrameNanos { }
                     if (item != null) {
@@ -608,9 +651,9 @@ private fun SeriesGrid(
         )
         .focusProperties {
             onEnter = {
-                val landed = (targetSeriesId != null && focusCurrentTitle()) || runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)
+                val landed = park.taking || (targetSeriesId != null && focusCurrentTitle()) || runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)
                 // Landed on a title: stop the default entry, which would go on to the search field.
-                if (landed) cancelFocusChange()
+                if (landed && !park.taking) cancelFocusChange()
             }
         }
         .focusProperties {
@@ -654,9 +697,10 @@ private fun SeriesGrid(
     ) {
         // Horizontal geometry is a fraction of the 1920 design width, so every zoom reflows.
         val screenW = maxWidth
+        val screenH = maxHeight
         fun fx(px: Int) = screenW * (px / 1920f)
         if (cinematic) {
-            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 464.mpx
+            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else VodHeroHeight
             val toolTop = 122.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 VodCinematicBackdrop(
@@ -670,6 +714,7 @@ private fun SeriesGrid(
                 )
                 titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 122.mpx).width(fx(1000)).height(heroH)) }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
+                    VodFocusParkSpot(park)
                     Row(
                         Modifier.padding(start = fx(68), end = fx(64)).fillMaxWidth()
                             // ▼ from the toolbar returns to the title the hero shows, not the poster below the tool.
@@ -693,29 +738,33 @@ private fun SeriesGrid(
                     if (series.itemCount == 0) {
                         tv.own.owntv.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, Modifier.padding(start = fx(84), top = 60.mpx), onNavigateLeft = { openCategories() })
                     } else {
-                        // The 196 × 294 posters, 26 apart, as many across as fit; the grid grows downwards
-                        // (a grid, not a single row). Glow room on every side.
+                        // Posters 2:3, 26 apart, as many across as fit; as tall as lets whole rows fill the
+                        // height left (294 at most), so no row is cut off. Glow room on every side.
                         val glowRoom = 24.mpx
                         val rowW = screenW - fx(84) - fx(64)
-                        val columns = ((rowW + 26.mpx) / 222.mpx).toInt().coerceAtLeast(1)
                         // A fixed gap under the toolbar that scrolling posters never enter; the grid's own
                         // top padding is only the room the focused poster's lift and ring need.
                         Spacer(Modifier.height(14.mpx))
-                        CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
+                        val caption = vodCaptionHeight(compact = true)
+                        val posterH = vodPosterHeight(screenH - toolTop - VodToolHeight - 14.mpx - 14.mpx - glowRoom, caption)
+                        val posterW = posterH / 1.5f
+                        val columns = ((rowW + 26.mpx) / (posterW + 26.mpx)).toInt().coerceAtLeast(1)
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides gridStepper.scrollSpec) {
                             LazyVerticalGrid(
                                 state = effectiveGridState,
                                 columns = GridCells.Fixed(columns),
                                 horizontalArrangement = Arrangement.spacedBy(26.mpx),
-                                verticalArrangement = Arrangement.spacedBy(30.mpx),
+                                verticalArrangement = Arrangement.spacedBy(VodRowGap),
                                 contentPadding = PaddingValues(start = fx(84), end = fx(64), top = 14.mpx, bottom = glowRoom),
-                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                modifier = Modifier.fillMaxWidth().weight(1f).onFocusChanged { titlesFocused = it.hasFocus },
                             ) {
                                 items(count = series.itemCount, key = series.itemKey { it.id }, contentType = series.itemContentType { "series" }) { index ->
-                                    val show = series[index] ?: return@items
+                                    val show = series[index] ?: return@items VodPosterPlaceholder(posterW, posterH, caption)
                                     StagePoster(
                                         title = show.name,
                                         rating = show.rating?.takeIf { it > 0 }?.let(::vodRating),
-                                        width = 196.mpx, height = 294.mpx,
+                                        width = posterW, height = posterH,
+                                        compact = true,
                                         progress = seriesProgress[show.id],
                                         onClick = { onOpenAt(index); vm.openSeries(show) },
                                         onLongClick = { openMenu(show, index) },
@@ -726,11 +775,14 @@ private fun SeriesGrid(
                                                 selectedId = targetSeriesId, selectedFocus = gridSelFocus,
                                                 firstItemFocus = firstItemFocus,
                                             )
+                                            .focusRequester(gridStepper.focus(index))
                                             .onFocusChanged { if (it.isFocused) onShowFocus(show) }
                                             .onPreviewKeyEvent { e ->
                                                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                                 when (e.key) {
                                                     Key.Menu -> { openMenu(show, index); true }
+                                                    Key.DirectionDown -> gridStepper.step(index, down = true, series.itemCount)
+                                                    Key.DirectionUp -> gridStepper.step(index, down = false, series.itemCount)
                                                     // Start arrow (◀ LTR, ▶ RTL) from the first column opens the categories.
                                                     else -> e.key.horizontalDirection(layoutDirection) == HorizontalDirection.START && index % columns == 0 && run { categoriesOpen = true; true }
                                                 }
@@ -784,6 +836,7 @@ private fun SeriesGrid(
                 )
             }
             Column(Modifier.padding(start = listX, top = top).width(listW).fillMaxHeight().then(paneModifier)) {
+                VodFocusParkSpot(park)
                 Row(
                     Modifier.fillMaxWidth().focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(10.mpx),
@@ -827,10 +880,10 @@ private fun SeriesGrid(
                             state = effectiveListState,
                             verticalArrangement = Arrangement.spacedBy(6.mpx),
                             contentPadding = PaddingValues(start = glowRoom, end = glowRoom, bottom = 16.mpx),
-                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide),
+                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide).onFocusChanged { titlesFocused = it.hasFocus },
                         ) {
                             items(count = series.itemCount, key = series.itemKey { it.id }, contentType = series.itemContentType { "series" }) { index ->
-                                val show = series[index] ?: return@items
+                                val show = series[index] ?: return@items Spacer(Modifier.height(VodListRowHeight))
                                 VodListRow(
                                     title = show.name,
                                     line = vodLine(show.year, show.rating, null),
@@ -869,17 +922,18 @@ private fun SeriesGrid(
                     val posterW = (listW - 20.mpx * (columns - 1)) / columns
                     // A fixed gap under the toolbar that scrolled posters never enter (as Cinematic).
                     Spacer(Modifier.height(20.mpx))
-                    CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
+                    val caption = vodCaptionHeight(compact = true)
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides gridStepper.scrollSpec) {
                         LazyVerticalGrid(
                             state = effectiveGridState,
                             columns = GridCells.Fixed(columns),
                             horizontalArrangement = Arrangement.spacedBy(20.mpx),
-                            verticalArrangement = Arrangement.spacedBy(30.mpx),
+                            verticalArrangement = Arrangement.spacedBy(VodRowGap),
                             contentPadding = PaddingValues(start = glowRoom, end = glowRoom, top = 12.mpx, bottom = 24.mpx),
-                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide),
+                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide).onFocusChanged { titlesFocused = it.hasFocus },
                         ) {
                             items(count = series.itemCount, key = series.itemKey { it.id }, contentType = series.itemContentType { "series" }) { index ->
-                                val show = series[index] ?: return@items
+                                val show = series[index] ?: return@items VodPosterPlaceholder(posterW, posterW * 1.5f, caption)
                                 StagePoster(
                                     title = show.name,
                                     rating = show.rating?.takeIf { it > 0 }?.let(::vodRating),
@@ -895,9 +949,16 @@ private fun SeriesGrid(
                                             selectedId = targetSeriesId, selectedFocus = gridSelFocus,
                                             firstItemFocus = firstItemFocus,
                                         )
+                                        .focusRequester(gridStepper.focus(index))
                                         .onFocusChanged { if (it.isFocused) onShowFocus(show) }
                                         .onPreviewKeyEvent { e ->
-                                            if (e.type == KeyEventType.KeyDown && e.key == Key.Menu) { openMenu(show, index); true } else false
+                                            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                            when (e.key) {
+                                                Key.Menu -> { openMenu(show, index); true }
+                                                Key.DirectionDown -> gridStepper.step(index, down = true, series.itemCount)
+                                                Key.DirectionUp -> gridStepper.step(index, down = false, series.itemCount)
+                                                else -> false
+                                            }
                                         },
                                 ) { VodPosterArt(posterOf(show), OwnTVIcon.SERIES) }
                             }

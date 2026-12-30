@@ -2408,6 +2408,8 @@ fun OwnTVShell(
                     onViewChangelog = { showChangelog = true },
                 )
             }
+        } else if (selectedSection != MainSection.SETTINGS && playerMode == PlayerMode.NONE) {
+            tv.own.owntv.features.nasbackup.NasUpdateToast()
         }
     }
     }

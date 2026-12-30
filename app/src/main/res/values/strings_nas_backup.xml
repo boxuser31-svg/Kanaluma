@@ -47,4 +47,18 @@
         <item quantity="one">In sync with %1$s other device · %2$s</item>
         <item quantity="other">In sync with %1$s other devices · %2$s</item>
     </plurals>
+    <string name="nas_update_on">App updates: on</string>
+    <string name="nas_update_off">App updates: off</string>
+    <string name="nas_update_check">Check for a new version</string>
+    <string name="nas_update_install">Install %1$s</string>
+    <string name="nas_update_intro">With App updates on, a new version you install on one device goes to your other devices through this folder</string>
+    <string name="nas_update_busy">Looking for a new version on the NAS…</string>
+    <string name="nas_update_ready">Kanaluma %1$s came in through the NAS and is ready to install</string>
+    <string name="nas_update_shared">Version %1$s is on the NAS for your other devices</string>
+    <string name="nas_update_in_use">There is a new version on the NAS. It waits until the recording or download here is done</string>
+    <string name="nas_update_no_space">There is a new version on the NAS, but not enough free space on this device</string>
+    <string name="nas_update_wrong_file">The app file on the NAS is damaged or was not signed with the same key, so it was not installed</string>
+    <string name="nas_update_refused">Android refused the new version from the NAS. Press Check for a new version to try again</string>
+    <string name="nas_update_failed">The new version could not be fetched. It is tried again by itself</string>
+    <string name="nas_update_closes">Kanaluma closes to install it. Open it again afterwards</string>
 </resources>

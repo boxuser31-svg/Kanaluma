@@ -73,6 +73,7 @@ import tv.own.owntv.ui.stage.StageTag
 import tv.own.owntv.ui.stage.stageGlass
 import tv.own.owntv.ui.theme.StageColors
 import tv.own.owntv.ui.theme.StageRadii
+import tv.own.owntv.ui.theme.lookCorner
 import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
@@ -568,10 +569,10 @@ fun PopupSizeSample(sizePercent: Int) {
             Text(stringResource(R.string.content_exit_owntv), style = stageText(38, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(stringResource(R.string.content_exit_confirmation), style = stageText(18, 400), color = StageColors.Muted, modifier = Modifier.padding(top = 10.mpx))
             Row(Modifier.fillMaxWidth().padding(top = 46.mpx), horizontalArrangement = Arrangement.spacedBy(14.mpx, Alignment.End)) {
-                Box(Modifier.height(56.mpx).background(a.accent, RoundedCornerShape(StageRadii.Button)).padding(horizontal = 26.mpx), contentAlignment = Alignment.Center) {
+                Box(Modifier.height(56.mpx).background(a.accent, RoundedCornerShape(StageRadii.Button.lookCorner)).padding(horizontal = 26.mpx), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.common_cancel), style = stageText(19, 700), color = a.onAccent, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
-                Box(Modifier.height(56.mpx).background(a.accent.copy(alpha = 0.2f), RoundedCornerShape(StageRadii.Button)).padding(horizontal = 26.mpx), contentAlignment = Alignment.Center) {
+                Box(Modifier.height(56.mpx).background(a.accent.copy(alpha = 0.2f), RoundedCornerShape(StageRadii.Button.lookCorner)).padding(horizontal = 26.mpx), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.common_exit), style = stageText(19, 700), color = a.accent, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
@@ -668,7 +669,7 @@ fun StageSettingRow(
         enabled = enabled,
         // A span member, or the row whose actions the panel is showing while focus is in them.
         // …or the row whose choices are open in the panel.
-        idle = if (marked || keepPanel || (panel?.editor != null && panel.opener === self)) Modifier.background(a.accent.copy(alpha = 0.14f), RoundedCornerShape(StageRadii.Row)) else Modifier,
+        idle = if (marked || keepPanel || (panel?.editor != null && panel.opener === self)) Modifier.background(a.accent.copy(alpha = 0.14f), RoundedCornerShape(StageRadii.Row.lookCorner)) else Modifier,
         onLongClick = onLongClick?.let { l -> { longAt = android.os.SystemClock.uptimeMillis(); l() } },
         modifier = modifier
             .focusRequester(self)
@@ -750,7 +751,7 @@ private fun SettingValueView(value: SettingValue, onStep: ((Int) -> Unit)?) {
 @Composable
 private fun SegmentedDisplay(options: List<String>, selected: Int) {
     Row(
-        Modifier.background(StageColors.ControlFill, RoundedCornerShape(15.mpx)).padding(4.mpx),
+        Modifier.background(StageColors.ControlFill, RoundedCornerShape(15.mpx.lookCorner)).padding(4.mpx),
         horizontalArrangement = Arrangement.spacedBy(2.mpx),
     ) {
         options.forEachIndexed { i, label ->
@@ -758,7 +759,7 @@ private fun SegmentedDisplay(options: List<String>, selected: Int) {
             Box(
                 Modifier
                     .height(40.mpx)
-                    .then(if (on) Modifier.background(LocalStagePalette.current.segmentOn, RoundedCornerShape(11.mpx)) else Modifier)
+                    .then(if (on) Modifier.background(LocalStagePalette.current.segmentOn, RoundedCornerShape(11.mpx.lookCorner)) else Modifier)
                     .padding(horizontal = 14.mpx),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1061,7 +1062,7 @@ fun StageActionColumn(actions: List<StageAction>, back: FocusRequester?, first: 
             StageSurface(
                 onClick = { if (android.os.SystemClock.uptimeMillis() - longAt > 800) act.onClick() },
                 radius = StageRadii.Pill,
-                idle = Modifier.background(StageColors.ControlFill, RoundedCornerShape(StageRadii.Pill)),
+                idle = Modifier.background(StageColors.ControlFill, RoundedCornerShape(StageRadii.Pill.lookCorner)),
                 onLongClick = act.onLongClick?.let { l -> { longAt = android.os.SystemClock.uptimeMillis(); l() } },
                 modifier = Modifier
                     .fillMaxWidth()

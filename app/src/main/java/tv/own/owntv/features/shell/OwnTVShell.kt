@@ -1733,6 +1733,10 @@ fun OwnTVShell(
         )
       }
 
+      if (tv.own.owntv.features.shell.components.LooksPopupState.open) {
+          tv.own.owntv.features.shell.components.LooksPopup(onDismiss = { tv.own.owntv.features.shell.components.LooksPopupState.open = false })
+      }
+
       // Unobtrusive background-sync pill (bottom middle): visible while any catalog sync runs —
       // backgrounded first import, remainder worker, auto refresh — but never over fullscreen video.
       if (playerMode != PlayerMode.FULLSCREEN) {

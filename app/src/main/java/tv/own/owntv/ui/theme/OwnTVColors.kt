@@ -114,8 +114,16 @@ fun ownTvColors(
     customAccent: String = "",
     focusHighlight: String = "",
     pageColour: PageColour = PageColour.CHARCOAL,
+    /** The ready-made look that is on: its accent is used as it is, and its own page colours when it has them. */
+    look: Look? = null,
+    lookPalette: Look? = null,
 ): OwnTVColors {
-    val roles = parseAccentHex(customAccent)?.let { rolesFrom(it, isDark) } ?: AccentRoles(
+    val exact = look?.takeIf { it.light == !isDark && it.accentHex.equals(customAccent, ignoreCase = true) }?.let {
+        val accentColor = Color(0xFF000000 or it.accent)
+        val on = Color(0xFF000000 or it.onAccent)
+        AccentRoles(accentColor, on, accentColor, on)
+    }
+    val roles = exact ?: parseAccentHex(customAccent)?.let { rolesFrom(it, isDark) } ?: AccentRoles(
         primary = accent.primary(isDark),
         onPrimary = accent.onPrimary(isDark),
         primaryContainer = accent.primaryContainer(isDark),
@@ -123,7 +131,7 @@ fun ownTvColors(
     )
     val primary = roles.primary
     // Always the dark-surface tone of the same accent: the player HUD is dark chrome in every theme.
-    val onVideoRoles = parseAccentHex(customAccent)?.let { rolesFrom(it, true) } ?: AccentRoles(
+    val onVideoRoles = exact?.takeIf { isDark } ?: parseAccentHex(customAccent)?.let { rolesFrom(it, true) } ?: AccentRoles(
         primary = accent.primary(true),
         onPrimary = accent.onPrimary(true),
         primaryContainer = accent.primaryContainer(true),
@@ -131,7 +139,7 @@ fun ownTvColors(
     )
     val focus = parseAccentHex(focusHighlight) ?: primary
     val blue = pageColour == PageColour.ROYAL_BLUE
-    return if (isDark) {
+    val colors = if (isDark) {
         OwnTVColors(
             isDark = true,
             background = if (blue) Color(0xFF0C3D8D) else Color(0xFF17191C),
@@ -196,6 +204,14 @@ fun ownTvColors(
             onAccentOnVideo = onVideoRoles.onPrimary,
         )
     }
+    val own = lookPalette?.takeIf { it.light == !isDark } ?: return colors
+    val surfaces = own.surfaces ?: return colors
+    val palette = own.palette ?: return colors
+    return colors.copy(
+        background = surfaces.background, surface = surfaces.surface, surfaceContainerLowest = surfaces.lowest,
+        surfaceContainerLow = surfaces.low, surfaceContainer = surfaces.container, surfaceContainerHigh = surfaces.high,
+        surfaceContainerHighest = surfaces.highest, onSurface = palette.text, onSurfaceVariant = palette.muted,
+    )
 }
 
 val LocalOwnTVColors = staticCompositionLocalOf { ownTvColors(isDark = true, accent = AccentColor.TEAL) }

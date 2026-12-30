@@ -49,8 +49,10 @@ internal object GuideGridDefaults {
     /** The channel column when the guide widths are not customised (48 → 344 of 1920). */
     const val ChannelColShare = 296f / 1920f
     /** `.gcell` rows: 56 high, 62 apart. */
-    val RowHeight = 56.mpx
-    val RowGap = 6.mpx
+    val RowHeight get() = (look?.row ?: 56).mpx
+    val RowGap get() = (look?.gap ?: 6).mpx
+    /** How the look that is on draws the guide; null = as below. */
+    val look: tv.own.owntv.ui.theme.GuideLook? get() = tv.own.owntv.ui.theme.LookOptions.look?.guide
     /** 3.5 hours across the 1512 px timeline. */
     val PxPerMin = 7.2.mpx
     const val SlotMin = 30
@@ -94,6 +96,11 @@ internal fun ProgrammeStripCanvas(
     val palette = tv.own.owntv.ui.theme.LocalStagePalette.current
     // A row with nothing in the window says so, rather than looking broken.
     val emptyText = stringResource(R.string.content_epg_no_programme)
+    val look = GuideGridDefaults.look
+    val corners = tv.own.owntv.ui.theme.LookOptions.corners
+    val inset = look?.inset ?: 3f
+    val cellFocus = look?.focus ?: a.accent
+    val cellFocusInk = look?.focusInk ?: a.onAccent
     // Clipped at the timeline's left edge only, so a focused cell's glow still spills up and down.
     Canvas(Modifier.fillMaxSize()) {
         val scrollPx = scrollPx()
@@ -111,7 +118,7 @@ internal fun ProgrammeStripCanvas(
         }
         val viewW = size.width
         val h = size.height
-        val r = CornerRadius(14 * px)
+        val r = CornerRadius(14 * px * corners)
         // Feeds sometimes carry two programmes for the same time. Each one is drawn from where the one
         // before it ends, so they never sit on top of each other; one hidden completely is left out.
         var shownUntil = windowStart
@@ -124,10 +131,10 @@ internal fun ProgrammeStripCanvas(
             val gx1 = (((gapEnd - windowStart) / 60_000f) * pxPerMin - scrollPx - 3 * px).coerceAtMost(viewW)
             if (gx1 > gx0) {
                 val box = androidx.compose.ui.geometry.Rect(gx0, 0f, gx1, h)
-                drawBoxShadow(a.accent.copy(alpha = 0.4f), 34 * px, r.x, dy = 12 * px, bounds = box)
-                drawRoundRect(a.accent, Offset(gx0, 0f), Size(gx1 - gx0, h), r)
+                drawBoxShadow(cellFocus.copy(alpha = 0.4f), 34 * px, r.x, dy = 12 * px, bounds = box)
+                drawRoundRect(cellFocus, Offset(gx0, 0f), Size(gx1 - gx0, h), r)
                 focusRing(gx0, gx1 - gx0, h, r)
-                val label = measurer.measure(emptyText, timeStyle.copy(color = a.onAccent), maxLines = 1, softWrap = false)
+                val label = measurer.measure(emptyText, timeStyle.copy(color = cellFocusInk), maxLines = 1, softWrap = false)
                 drawText(label, topLeft = Offset(gx0 + 14 * px, (h - label.size.height) / 2f))
                 drawnAny = true
             }
@@ -137,8 +144,8 @@ internal fun ProgrammeStripCanvas(
             val e0 = p.stopMs.coerceIn(windowStart, windowEnd)
             if (e0 <= s0) return@forEachIndexed
             shownUntil = e0
-            val x = ((s0 - windowStart) / 60_000f) * pxPerMin - scrollPx.toFloat() + 3 * px
-            val w = ((e0 - s0) / 60_000f) * pxPerMin - 6 * px
+            val x = ((s0 - windowStart) / 60_000f) * pxPerMin - scrollPx.toFloat() + inset * px
+            val w = ((e0 - s0) / 60_000f) * pxPerMin - 2 * inset * px
             if (w <= 0f || x + w <= 0f || x >= viewW) return@forEachIndexed
             drawnAny = true
             val focused = focusTime != null && focusTime in p.startMs until p.stopMs
@@ -146,9 +153,16 @@ internal fun ProgrammeStripCanvas(
             val fade = if (!focused && p.stopMs <= now) 0.5f else 1f
             val box = androidx.compose.ui.geometry.Rect(x, 0f, x + w, h)
             if (focused) {
-                drawBoxShadow(a.accent.copy(alpha = 0.4f), 34 * px, r.x, dy = 12 * px, bounds = box)
-                drawRoundRect(a.accent, Offset(x, 0f), Size(w, h), r)
+                drawBoxShadow(cellFocus.copy(alpha = 0.4f), 34 * px, r.x, dy = 12 * px, bounds = box)
+                drawRoundRect(cellFocus, Offset(x, 0f), Size(w, h), r)
                 focusRing(x, w, h, r)
+            } else if (look != null) {
+                val fill = if (isNow) look.now else look.cell
+                if (fill.alpha > 0f) drawRoundRect(fill.copy(alpha = fade), Offset(x, 0f), Size(w, h), r)
+                if (look.line.alpha > 0f) {
+                    if (look.startLine) drawRect(look.line, Offset(x, 0f), Size(3 * px, h))
+                    else drawRoundRect(look.line, Offset(x + px / 2, px / 2), Size((w - px).coerceAtLeast(0f), h - px), r, style = Stroke(px))
+                }
             } else {
                 drawRoundRect(ink.copy(alpha = (if (isNow) 0.085f else 0.045f) * fade), Offset(x, 0f), Size(w, h), r)
             }
@@ -156,9 +170,33 @@ internal fun ProgrammeStripCanvas(
             val tx = maxOf(x, 0f)
             val textW = (x + w - tx - 28 * px).toInt()
             if (textW <= 4) return@forEachIndexed
-            val titleColor = if (focused) a.onAccent else textColor.copy(alpha = fade)
+            val idleInk = (if (isNow) look?.nowInk else if (p.stopMs > now) look?.laterInk else null) ?: textColor
+            val titleColor = if (focused) cellFocusInk else idleInk.copy(alpha = fade)
             val smallColor = if (focused) Color.Black.copy(alpha = 0.6f) else dimColor.copy(alpha = fade)
-            val iconColor = if (focused) a.onAccent else a.accent.copy(alpha = fade)
+            val iconColor = if (focused) cellFocusInk else a.accent.copy(alpha = fade)
+            if (look?.times == false) {
+                // One line: the marks, then the title.
+                val marks = buildList {
+                    if (p.startMs in recordingStarts) add(OwnTVIcon.REC)
+                    if (p.startMs in reminderStarts) add(OwnTVIcon.BELL)
+                    if (p.id in catchupIds) add(OwnTVIcon.REWIND)
+                }
+                val size = 15 * px
+                var at = tx + 14 * px
+                val room = x + w - 14 * px
+                for (mark in marks) {
+                    if (at + size > room) break
+                    val rec = mark == OwnTVIcon.REC
+                    drawStageGlyph(mark, if (rec && !focused) recRed.copy(alpha = fade) else iconColor, Offset(at, (h - size) / 2f), size, rec)
+                    at += size + 8 * px
+                }
+                val left = (room - at).toInt()
+                if (left > 4) {
+                    val title = measurer.measure(p.title, titleStyle.copy(color = titleColor), overflow = TextOverflow.Ellipsis, maxLines = 1, softWrap = false, constraints = Constraints(maxWidth = left))
+                    drawText(title, topLeft = Offset(at, (h - title.size.height) / 2f))
+                }
+                return@forEachIndexed
+            }
             val title = measurer.measure(p.title, titleStyle.copy(color = titleColor), overflow = TextOverflow.Ellipsis, maxLines = 1, softWrap = false, constraints = Constraints(maxWidth = textW))
             drawText(title, topLeft = Offset(tx + 14 * px, 8 * px))
             // The small line: icons first, 8 apart, then the time.
@@ -170,7 +208,7 @@ internal fun ProgrammeStripCanvas(
                 drawStageGlyph(g, c, Offset(cx, lineTop + 2 * px), icon, filled)
                 cx += icon + 8 * px
             }
-            if (p.startMs in recordingStarts) glyph(OwnTVIcon.REC, if (focused) a.onAccent else recRed.copy(alpha = fade), filled = true)
+            if (p.startMs in recordingStarts) glyph(OwnTVIcon.REC, if (focused) cellFocusInk else recRed.copy(alpha = fade), filled = true)
             if (p.startMs in reminderStarts) glyph(OwnTVIcon.BELL, iconColor)
             if (p.id in catchupIds) glyph(OwnTVIcon.REWIND, iconColor)
             val timeW = (x + w - 14 * px - cx).toInt()

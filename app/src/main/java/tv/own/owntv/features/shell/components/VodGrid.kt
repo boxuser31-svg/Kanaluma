@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import tv.own.owntv.ui.theme.StageColors
 import tv.own.owntv.ui.theme.StageRadii
+import tv.own.owntv.ui.theme.lookCorner
 import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.stageText
 import kotlin.math.ceil
@@ -86,7 +87,7 @@ internal fun vodCaptionHeight(compact: Boolean): Dp {
 @Composable
 internal fun VodPosterPlaceholder(width: Dp, height: Dp, caption: Dp) {
     Column {
-        Box(Modifier.size(width, height).background(StageColors.Ink.copy(alpha = 0.06f), RoundedCornerShape(StageRadii.Poster)))
+        Box(Modifier.size(width, height).background(StageColors.Ink.copy(alpha = 0.06f), RoundedCornerShape(StageRadii.Poster.lookCorner)))
         Spacer(Modifier.height(caption))
     }
 }

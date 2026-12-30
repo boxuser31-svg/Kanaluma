@@ -31,6 +31,8 @@ import tv.own.owntv.ui.theme.drawBackdropSlice
 import tv.own.owntv.ui.theme.LocalStagePalette
 import tv.own.owntv.ui.theme.drawEllipticalGlow
 import tv.own.owntv.ui.theme.gradientWash
+import tv.own.owntv.ui.theme.LookOptions
+import tv.own.owntv.ui.theme.lookCorner
 import tv.own.owntv.ui.theme.mpx
 
 /*
@@ -62,7 +64,7 @@ fun DrawScope.drawBoxShadow(
     spread: Float = 0f,
     bounds: Rect = size.toRect(),
 ) {
-    if (color.alpha <= 0f) return
+    if (color.alpha <= 0f || !LookOptions.shadows) return
     val shadowRadius = ((blur / 2f - 0.5f) / 0.57735f).coerceAtLeast(0.1f)
     val box = roundRect(bounds, spread, radius, dy)
     clipPath(roundRectPath(roundRect(bounds, 0f, radius)), ClipOp.Difference) {
@@ -127,7 +129,7 @@ fun Modifier.stageBackground(accent: Color): Modifier {
             light(accent, 0.22f, Offset(w * 0.08f, h * 0.04f), 900.mpx.toPx(), 620.mpx.toPx(), 0.62f)
         } else this
         bg.style == BackgroundStyle.PLAIN -> this
-            .drawBehind { drawRect(if (isLight) Color(0xFFF4F7F5) else palette.pagePlain) }
+            .drawBehind { drawRect(palette.pagePlain) }
             .then(if (bg.accentLight) Modifier.drawBehindLights { _, _ ->
                 light(accent, if (isLight) 0.06f else 0.07f, Offset.Zero, 1200.mpx.toPx(), 700.mpx.toPx(), 0.60f)
             } else Modifier)
@@ -141,8 +143,8 @@ fun Modifier.stageBackground(accent: Color): Modifier {
         else -> this
             .gradientWash(true, 0f to palette.pageTop, 0.55f to palette.pageMiddle, 1f to palette.pageBottom)
             .drawBehindLights { w, h ->
-                light(Color(255, 160, 120), 0.07f, Offset(w * 0.70f, h * 0.18f), 700.mpx.toPx(), 500.mpx.toPx(), 0.60f)
-                light(Color(96, 120, 255), 0.16f, Offset(w, h), 1100.mpx.toPx(), 760.mpx.toPx(), 0.60f)
+                light(palette.lightWarm, 0.07f, Offset(w * 0.70f, h * 0.18f), 700.mpx.toPx(), 500.mpx.toPx(), 0.60f)
+                light(palette.lightCool, 0.16f, Offset(w, h), 1100.mpx.toPx(), 760.mpx.toPx(), 0.60f)
                 if (bg.accentLight) light(accent, 0.20f, Offset(w * 0.08f, h * 0.04f), 900.mpx.toPx(), 620.mpx.toPx(), 0.62f)
             }
     }
@@ -194,7 +196,7 @@ fun Modifier.stageGlass(radius: Dp, overContent: Boolean = false): Modifier {
     val frost = blurred?.frostFor(0.9f)
     val position = if (frost != null) remember { GlassPositionState() } else null
     return (if (position != null) this.then(GlassPositionElement(position)) else this).drawWithCache {
-        val r = radius.toPx()
+        val r = radius.lookCorner.toPx()
         val px = 1.mpx.toPx()
         val shape = roundRectPath(roundRect(size.toRect(), 0f, r))
         val shifted = roundRectPath(roundRect(size.toRect(), 0f, r, dy = px))

@@ -62,6 +62,7 @@ import tv.own.owntv.ui.theme.StageColors
 import tv.own.owntv.ui.theme.LocalStagePalette
 import tv.own.owntv.ui.theme.StagePalette
 import tv.own.owntv.ui.theme.StageRadii
+import tv.own.owntv.ui.theme.lookCorner
 import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.ownTvTween
 import tv.own.owntv.ui.theme.stageAccent
@@ -86,7 +87,7 @@ fun Modifier.stageFocusLook(style: StageFocus, radius: Dp): Modifier =
     stageFocusDecor(style, radius, stageAccent, LocalStagePalette.current)
 
 private fun Modifier.stageFocusDecor(style: StageFocus, radius: Dp, a: StageAccent, palette: StagePalette) = drawBehind {
-    val r = radius.toPx()
+    val r = radius.lookCorner.toPx()
     val px = 1.mpx.toPx()
     if (palette.isLight) {
         // `.mine.light`: the accent is the ring, set off from the item by a page-coloured gap.
@@ -269,7 +270,7 @@ fun StageButton(
         radius = r,
         modifier = modifier.height(height).then(if (round) Modifier.width(height) else Modifier),
         focusStyle = StageFocus.PRIMARY,
-        idle = if (tinted) Modifier.background(a.accent.copy(alpha = 0.2f), RoundedCornerShape(r)) else Modifier.stageGlass(r),
+        idle = if (tinted) Modifier.background(a.accent.copy(alpha = 0.2f), RoundedCornerShape(r.lookCorner)) else Modifier.stageGlass(r),
         contentAlignment = Alignment.Center,
     ) { focused ->
         val color = if (focused) a.onAccent else if (tinted) a.accent else StageColors.Text
@@ -365,7 +366,7 @@ fun StageTool(
         onClick = onClick,
         radius = r,
         modifier = modifier.height(48.mpx),
-        idle = if (boxed) Modifier.background(StageColors.ControlFill, RoundedCornerShape(r)) else Modifier,
+        idle = if (boxed) Modifier.background(StageColors.ControlFill, RoundedCornerShape(r.lookCorner)) else Modifier,
         enabled = enabled,
     ) { focused ->
         Row(
@@ -439,7 +440,7 @@ fun StageSegmented(
             // Coming in from above or below lands on the chosen option, not the nearest one.
             .focusProperties { onEnter = { optionFocus.getOrNull(selected)?.let { runCatching { it.requestFocus() } } } }
             .focusGroup()
-            .background(StageColors.ControlFill, RoundedCornerShape(15.mpx))
+            .background(StageColors.ControlFill, RoundedCornerShape(15.mpx.lookCorner))
             .padding(4.mpx),
         horizontalArrangement = Arrangement.spacedBy(2.mpx),
     ) {
@@ -449,7 +450,7 @@ fun StageSegmented(
                 onClick = { onSelect(i) },
                 radius = 11.mpx,
                 modifier = Modifier.height(40.mpx).focusRequester(optionFocus[i]),
-                idle = if (on) Modifier.background(LocalStagePalette.current.segmentOn, RoundedCornerShape(11.mpx)) else Modifier,
+                idle = if (on) Modifier.background(LocalStagePalette.current.segmentOn, RoundedCornerShape(11.mpx.lookCorner)) else Modifier,
             ) { focused ->
                 val color = when {
                     focused -> a.onAccent
@@ -489,7 +490,7 @@ fun StageTag(text: String, onAccent: Color? = null, tint: Color? = null) {
                     tint != null -> tint.copy(alpha = 0.2f)
                     else -> StageColors.Ink.copy(alpha = 0.08f)
                 },
-                RoundedCornerShape(StageRadii.Tag),
+                RoundedCornerShape(StageRadii.Tag.lookCorner),
             )
             .padding(horizontal = 7.mpx, vertical = 3.mpx),
     )
@@ -498,7 +499,7 @@ fun StageTag(text: String, onAccent: Color? = null, tint: Color? = null) {
 /** `.pm`: which playlist a row comes from, outlined in that playlist's colour (see [PlaylistMark]). */
 @Composable
 fun StagePlaylistMark(mark: PlaylistMark) {
-    val shape = RoundedCornerShape(7.mpx)
+    val shape = RoundedCornerShape(7.mpx.lookCorner)
     val color = mark.shownColor
     Box(
         Modifier
@@ -767,7 +768,7 @@ fun StageTile(
     content: @Composable ColumnScope.(focused: Boolean) -> Unit,
 ) {
     val r = 26.mpx
-    val idle = Modifier.background(StageColors.Ink.copy(alpha = 0.05f), RoundedCornerShape(r))
+    val idle = Modifier.background(StageColors.Ink.copy(alpha = 0.05f), RoundedCornerShape(r.lookCorner))
     if (onClick == null) {
         Column(
             modifier.then(if (focusedLook) Modifier.stageFocusLook(StageFocus.FX, r) else idle).padding(padding),
@@ -832,7 +833,7 @@ fun StagePoster(
                         }
                     },
                 )
-                .clip(RoundedCornerShape(r)),
+                .clip(RoundedCornerShape(r.lookCorner)),
         ) {
             artwork()
             if (rating != null) StageRatingChip(rating, Modifier.padding(8.mpx), small = compact)
@@ -906,7 +907,7 @@ fun StageStill(
                         }
                     },
                 )
-                .clip(RoundedCornerShape(r)),
+                .clip(RoundedCornerShape(r.lookCorner)),
         ) {
             artwork()
             if (progress != null && progress > 0f) {
@@ -980,7 +981,7 @@ fun StageEpisode(
                         }
                     },
                 )
-                .clip(RoundedCornerShape(r)),
+                .clip(RoundedCornerShape(r.lookCorner)),
         ) {
             artwork(if (watched) WatchedFilter else null)
             Text(
@@ -994,7 +995,7 @@ fun StageEpisode(
                     .padding(10.mpx)
                     .height(30.mpx)
                     .defaultMinSize(minWidth = 30.mpx)
-                    .background(badge.copy(alpha = 0.92f), RoundedCornerShape(9.mpx))
+                    .background(badge.copy(alpha = 0.92f), RoundedCornerShape(9.mpx.lookCorner))
                     .padding(horizontal = 9.mpx)
                     .wrapContentHeight(Alignment.CenterVertically),
             )
@@ -1050,10 +1051,10 @@ fun StageMenuChoice(
                 modifier = Modifier.weight(1f).height(46.mpx).then(if (on && focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
                 idle = if (on) {
                     Modifier
-                        .background(a.accent.copy(alpha = 0.18f), RoundedCornerShape(r))
+                        .background(a.accent.copy(alpha = 0.18f), RoundedCornerShape(r.lookCorner))
                         .drawBehind { drawInnerRing(a.accent.copy(alpha = 0.6f), 1.5f * 1.mpx.toPx(), r.toPx()) }
                 } else {
-                    Modifier.background(StageColors.ControlFill, RoundedCornerShape(r))
+                    Modifier.background(StageColors.ControlFill, RoundedCornerShape(r.lookCorner))
                 },
                 contentAlignment = Alignment.Center,
             ) { focused ->
@@ -1075,7 +1076,7 @@ fun StageRatingChip(rating: String, modifier: Modifier = Modifier, small: Boolea
         modifier
             .height(if (small) 28.mpx else 32.mpx)
             .defaultMinSize(minWidth = if (small) 66.mpx else 76.mpx)
-            .background(Color(8, 12, 14).copy(alpha = 0.92f), RoundedCornerShape(10.mpx))
+            .background(Color(8, 12, 14).copy(alpha = 0.92f), RoundedCornerShape(10.mpx.lookCorner))
             .padding(horizontal = 10.mpx),
         horizontalArrangement = Arrangement.spacedBy(6.mpx),
         verticalAlignment = Alignment.CenterVertically,
@@ -1099,7 +1100,7 @@ fun StageStepper(value: String, onStep: ((Int) -> Unit)? = null) {
     }
     Row(
         Modifier
-            .background(StageColors.ControlFill, RoundedCornerShape(13.mpx))
+            .background(StageColors.ControlFill, RoundedCornerShape(13.mpx.lookCorner))
             .padding(4.mpx),
         horizontalArrangement = Arrangement.spacedBy(4.mpx),
         verticalAlignment = Alignment.CenterVertically,
@@ -1128,7 +1129,7 @@ fun StageSwitch(on: Boolean) {
     Box(
         Modifier
             .size(56.mpx, 32.mpx)
-            .background(if (on) a.accent else StageColors.Ink.copy(alpha = 0.14f), RoundedCornerShape(16.mpx)),
+            .background(if (on) a.accent else StageColors.Ink.copy(alpha = 0.14f), RoundedCornerShape(16.mpx.lookCorner)),
     ) {
         Box(
             Modifier

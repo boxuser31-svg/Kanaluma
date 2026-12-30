@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.tv.material3.Text
@@ -75,6 +77,7 @@ import tv.own.owntv.ui.stage.StageSurface
 import tv.own.owntv.ui.stage.drawBoxShadow
 import tv.own.owntv.ui.stage.stageGlass
 import tv.own.owntv.ui.theme.StageColors
+import tv.own.owntv.ui.theme.lookCorner
 import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.ownTvTween
 import tv.own.owntv.ui.theme.stageAccent
@@ -321,6 +324,10 @@ fun StageRail(
                     modifier = if (section == focusSection) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
                 )
             }
+            RailItem(
+                icon = OwnTVIcon.PALETTE, label = stringResource(R.string.looks_title), trailing = null, detail = null,
+                open = shown, namesAlpha = namesAlpha, active = false, onClick = { LooksPopupState.open = true },
+            )
             // Full height: the profile sits at the bottom, after the last separator.
             if (full) Spacer(Modifier.weight(1f))
             RailSeparator(shown)
@@ -456,6 +463,14 @@ private fun StageTopMenu(
                 modifier = if (tab == open) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
             )
         }
+        // Only its icon: the bar is full of names already.
+        val looksName = stringResource(R.string.looks_title)
+        StageSurface(
+            onClick = { LooksPopupState.open = true },
+            radius = 26.mpx,
+            modifier = Modifier.size(52.mpx).semantics { contentDescription = looksName },
+            contentAlignment = Alignment.Center,
+        ) { focused -> OwnTVIcon(OwnTVIcon.PALETTE, if (focused) stageAccent.onAccent else StageColors.NavText, Modifier.size(24.mpx)) }
         StageSurface(
             onClick = onSwitchProfile,
             onLongClick = onPickAvatar,
@@ -476,7 +491,7 @@ private fun TopMenuItem(label: String, active: Boolean, onClick: () -> Unit, mod
         onClick = onClick,
         radius = 26.mpx,
         modifier = modifier.height(52.mpx),
-        idle = if (active) Modifier.background(a.accent.copy(alpha = 0.14f), RoundedCornerShape(26.mpx)) else Modifier,
+        idle = if (active) Modifier.background(a.accent.copy(alpha = 0.14f), RoundedCornerShape(26.mpx.lookCorner)) else Modifier,
         contentAlignment = Alignment.Center,
     ) { focused ->
         val tint = when {
@@ -583,7 +598,7 @@ private fun RailItem(
         // At least 60, not exactly: with a large font size the name and its detail line need more, and a
         // fixed height cut the detail line off (#7.2).
         modifier = modifier.then(if (open) Modifier.fillMaxWidth().heightIn(min = 58.mpx) else Modifier.size(58.mpx)),
-        idle = if (active) Modifier.background(a.accent.copy(alpha = 0.14f), RoundedCornerShape(r)) else Modifier,
+        idle = if (active) Modifier.background(a.accent.copy(alpha = 0.14f), RoundedCornerShape(r.lookCorner)) else Modifier,
         contentAlignment = if (open) Alignment.CenterStart else Alignment.Center,
     ) { focused ->
         val iconTint = when {

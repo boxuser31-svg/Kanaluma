@@ -258,17 +258,24 @@ fun EpgScreen(
     // another playlist's folder). The header then reads "All channels" while the old filter still
     // empties the grid, so fall back to All, as Live TV does. Checked against the complete rail, never
     // the placeholder one, where a folder that still exists would look gone.
+    // The same for a group that was turned off, and for All channels when the user hid that: the guide then
+    // goes to the first group that is on.
     LaunchedEffect(railItems, categoryFilter, liveMode) {
-        val key = categoryFilter ?: return@LaunchedEffect
-        if (liveMode) return@LaunchedEffect
+        val key = categoryFilter ?: LiveKey.All
+        // Before the opening category is placed there is nothing to correct, and this must not get in first.
+        if (liveMode || !vm.opened) return@LaunchedEffect
         val rail = kotlinx.coroutines.withTimeoutOrNull(5_000) { liveVm.completeRail() } ?: return@LaunchedEffect
-        if (rail.none { it.key == key }) vm.placeCategoryFilter(null)
+        if (rail.none { it.key == key }) vm.placeCategoryFilter(LiveViewModel.fallbackKey(rail))
     }
     LaunchedEffect(Unit) {
         // The opening category, before the first load: Live TV's when the Guide follows it, otherwise
-        // the Guide's own — restored against the complete rail so a deleted folder falls back to All.
+        // the Guide's own — restored against the complete rail so a deleted folder falls back to All,
+        // or with All hidden to the first group that is on.
         if (!liveMode && !restoreFocus) {
-            vm.placeOpeningCategory({ liveVm.guideOpeningKey() }, { liveVm.completeRail() })
+            val placed = vm.placeOpeningCategory({ liveVm.guideOpeningKey() }, { liveVm.completeRail() })
+            if (!placed && vm.categoryFilter.value == null) {
+                kotlinx.coroutines.withTimeoutOrNull(5_000) { liveVm.completeRail() }?.let { vm.placeCategoryFilter(LiveViewModel.fallbackKey(it)) }
+            }
         }
         vm.load() // reload from DB each time the guide is opened
     }
@@ -290,6 +297,14 @@ fun EpgScreen(
         val ch = previewChannel ?: return@LaunchedEffect
         if (!previewOnOk) delay(700) // following the highlight: only once it settles
         liveVm.playPreview(ch)
+    }
+
+    // The preview keeps its channel while the guide is browsed, the last one watched included. When that
+    // channel's group is off, the guide would open on a channel it does not list.
+    LaunchedEffect(previewChannel?.id, state.channels, previewEnabled) {
+        val ch = previewChannel ?: return@LaunchedEffect
+        if (!previewEnabled || state.loading || state.channels.any { it.id == ch.id }) return@LaunchedEffect
+        if (!liveVm.isListed(ch)) liveVm.stopPreview()
     }
 
     val scope = rememberCoroutineScope()
@@ -531,11 +546,17 @@ fun EpgScreen(
     ) {
         val screenW = maxWidth
         fun fx(px: Int) = screenW * (px / 1920f)
-        val labelW = guideWidthShares?.let { (screenW - fx(112)) * (it.channels / 100f) } ?: (screenW * GuideGridDefaults.ChannelColShare)
-        val timelineW = screenW - fx(48) - labelW - fx(64)
+        // A look may keep the groups on screen, left of the channels; ◀ from the grid goes to them.
+        val look = GuideGridDefaults.look
+        val groupsBeside = look?.groups == true && maxWidth > maxHeight
+        val gridX = if (groupsBeside) fx(48 + 290) else fx(48)
+        val labelW = guideWidthShares?.let { (screenW - fx(64) - gridX) * (it.channels / 100f) } ?: (screenW * GuideGridDefaults.ChannelColShare)
+        val timelineW = screenW - gridX - labelW - fx(64)
         LaunchedEffect(timelineW) { timelinePx = with(density) { timelineW.roundToPx() } }
 
-        val top = selected ?: state.channels.getOrNull(focusedRow)?.let { ch -> ch to programmeAt(vm.cachedProgrammes(ch), liveNow) }
+        // One whose group was turned off is no longer in the grid, and must not stay on top of it.
+        val listed = remember(state.channels) { state.channels.mapTo(HashSet()) { it.id } }
+        val top = selected?.takeIf { it.first.id in listed } ?: state.channels.getOrNull(focusedRow)?.let { ch -> ch to programmeAt(vm.cachedProgrammes(ch), liveNow) }
         val topChannel = top?.first
         val topProgramme = top?.second
         val full by produceState<EpgProgrammeEntity?>(null, topProgramme?.id) {
@@ -571,7 +592,10 @@ fun EpgScreen(
         Column(Modifier.fillMaxSize()) {
         // Top (44 → 404): the poster, the programme under the cursor, and the video.
         Row(Modifier.padding(start = fx(64), end = fx(64), top = 44.mpx).fillMaxWidth().height(topArea)) {
-        if (topChannel != null) GuideCover(channel = topChannel, title = shown?.title, artUrl = rememberProgrammeArt(shown), modifier = if (narrow) Modifier.align(Alignment.Bottom).width(184.mpx).height(276.mpx) else Modifier.width(240.mpx).fillMaxHeight())
+        val videoLeft = look?.videoLeft == true && !narrow
+        if (videoLeft) video(Modifier.align(Alignment.Bottom).width(590.mpx), null)
+        // With the guide drawn a look's way, the video is the only picture.
+        else if (topChannel != null && look == null) GuideCover(channel = topChannel, title = shown?.title, artUrl = rememberProgrammeArt(shown), modifier = if (narrow) Modifier.align(Alignment.Bottom).width(184.mpx).height(276.mpx) else Modifier.width(240.mpx).fillMaxHeight())
         // … and the programme under the cursor, with what it can do.
         Box(
             // A tap on it opens what Hold OK does: the programme's menu, or the channel's without a programme.
@@ -588,15 +612,15 @@ fun EpgScreen(
                     synopsis = shown?.description,
                     narrow = narrow,
                     // Narrow, it reaches under the pills at the top right, so it starts below them.
-                    modifier = if (narrow) Modifier.padding(start = 28.mpx, top = topArea - 276.mpx, end = 12.mpx) else Modifier.padding(start = 46.mpx, top = 40.mpx, end = 40.mpx).widthIn(max = 1080.mpx),
+                    modifier = if (narrow) Modifier.padding(start = 28.mpx, top = topArea - 276.mpx, end = 12.mpx) else Modifier.padding(start = if (look != null && !videoLeft) 0.mpx else 46.mpx, top = 40.mpx, end = 40.mpx).widthIn(max = 1080.mpx),
                 )
             }
             // The key hints at the bottom right of the top area, level with the video's bottom edge.
-            Box(Modifier.align(Alignment.BottomEnd)) { GuideKeyHints(cellMode = inCellMode && gridHasFocus) }
+            Box(Modifier.align(Alignment.BottomEnd).padding(end = if (blends || videoLeft) 0.mpx else 28.mpx)) { GuideKeyHints(cellMode = inCellMode && gridHasFocus) }
         }
         // The text may run a little way into the faded edge. Framed instead (a light page, or a picture
         // behind it), the video stands below the pills and the clock.
-        if (blends) Box(Modifier.width((cornerW * (if (upright) 0.5f else 0.75f) - fx(64)).coerceAtLeast(1.mpx))) else video(Modifier.align(Alignment.Bottom).width(490.mpx), null)
+        if (blends) Box(Modifier.width((cornerW * (if (upright) 0.5f else 0.75f) - fx(64)).coerceAtLeast(1.mpx))) else if (!videoLeft) video(Modifier.align(Alignment.Bottom).width(490.mpx), null)
 
         }
 
@@ -705,20 +729,21 @@ fun EpgScreen(
                 )
                 state.channels.isEmpty() -> GuideEmpty(title = state.message?.let { epgMessageText(it) } ?: stringResource(R.string.content_epg_no_guide))
                 else -> {
-                    val gx = fx(48) + labelW
+                    val gx = gridX + labelW
                     // The number column fits the longest channel number (38 = three digits). With numbers off
                     // the label leaves it out and the name takes the room, so there is nothing to measure.
                     val numberWidth = if (!showChannelNumbers) 0.mpx
                         else maxOf(38f, (state.channels.maxOfOrNull { it.number?.toString()?.length ?: 0 } ?: 0) * 11f).mpx
                     GuideRuler(
                         windowStart = state.windowStart, windowEnd = state.windowEnd, now = liveNow, scrollPx = readScrollPx,
+                        width = timelineW,
                         modifier = Modifier.padding(start = gx).width(timelineW).height(40.mpx),
                     )
                     CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides edgeScrollSpec) {
                         LazyColumn(
                             state = rowListState,
                             modifier = Modifier
-                                .padding(start = fx(48), end = fx(64), top = 48.mpx)
+                                .padding(start = gridX, end = fx(64), top = 48.mpx)
                                 .fillMaxSize()
                                 .onFocusChanged { gridHasFocus = it.hasFocus }
                                 .focusProperties { onEnter = { runCatching { rowFocus(focusedRow.coerceIn(0, state.channels.size - 1)).requestFocus() } } }
@@ -797,7 +822,7 @@ fun EpgScreen(
                                     }
                                     .width(3.mpx)
                                     .fillMaxHeight()
-                                    .guideNowLine(stageAccent.accent),
+                                    .guideNowLine(look?.nowLine ?: stageAccent.accent),
                             )
                         }
                     }
@@ -807,9 +832,9 @@ fun EpgScreen(
 
         }
 
-        // ◀ … Category ▾: Live TV's own list as the sheet, titled for the guide.
-        if (sheetOpen) {
-            Box(Modifier.fillMaxSize().onTouchTap { sheetOpen = false })
+        // ◀ … Category ▾: Live TV's own list as the sheet, titled for the guide. Beside the guide it is a column.
+        if (sheetOpen || groupsBeside) {
+            if (sheetOpen && !groupsBeside) Box(Modifier.fillMaxSize().onTouchTap { sheetOpen = false })
             val railCounts by liveVm.railCounts.collectAsStateWithLifecycle()
             val (sheetEntries, _) = liveCategoryEntries(railItems, railCounts)
             LiveCategories(
@@ -818,7 +843,7 @@ fun EpgScreen(
                 entries = sheetEntries,
                 selectedIndex = railItems.indexOfFirst { it.key == (categoryKey ?: LiveKey.All) }.coerceAtLeast(0),
                 groupsHeading = groupsHeading,
-                sheet = true,
+                sheet = !groupsBeside,
                 listState = catListState,
                 onSelect = { idx ->
                     railItems.getOrNull(idx)?.key?.let { key ->
@@ -840,7 +865,12 @@ fun EpgScreen(
                 sheetTitle = stringResource(R.string.content_epg_guide_category),
                 sheetHint = stringResource(R.string.content_epg_category_hint),
                 onChooseGroups = { returnTo = { runCatching { categoryTool.requestFocus() } }; sheetOpen = false; groupsOpen = true },
-                modifier = Modifier
+                modifier = if (groupsBeside) Modifier
+                    // Beside the ruler and the rows: 44 + the top area + 48 + 48 + 18 down.
+                    .padding(start = fx(48), top = topArea + 158.mpx, bottom = 12.mpx)
+                    .width(fx(276))
+                    .fillMaxHeight()
+                else Modifier
                     .padding(start = fx(24), top = 24.mpx, bottom = 24.mpx)
                     .width(fx(450))
                     .fillMaxHeight()
@@ -991,7 +1021,8 @@ private fun GuideRow(
     // Cache peek first, so a row scrolled back into view draws at once; a miss reads this one channel.
     val cacheRevision by vm.cacheRevision.collectAsStateWithLifecycle()
     val programmes by produceState(initialValue = vm.cachedProgrammes(channel), channel.id, windowStart, cacheRevision) {
-        value = vm.cachedProgrammes(channel) ?: vm.programmesFor(channel)
+        // From the cache too: asking is also what reads the rows below this one ahead.
+        value = vm.programmesFor(channel)
         // Still empty: ask again a little later, twice, before the row settles on "No program".
         repeat(2) {
             if (value?.isNotEmpty() == true) return@produceState

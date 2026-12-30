@@ -46,7 +46,7 @@ object StagePage {
 /** Not over the user's picture, which is drawn elsewhere, nor on the light page, where the video's white text would be lost. */
 @Composable
 fun videoBlends(): Boolean =
-    !LocalStagePalette.current.isLight && !LocalBackground.current.showsPicture && !StagePage.bounds.isEmpty &&
+    LookOptions.look?.guide == null && !LocalStagePalette.current.isLight && !LocalBackground.current.showsPicture && !StagePage.bounds.isEmpty &&
         LocalLayoutDirection.current == LayoutDirection.Ltr
 
 /** How far the page's own content starts below the top of the screen: the menu along the top. */

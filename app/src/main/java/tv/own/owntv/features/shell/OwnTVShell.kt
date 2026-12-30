@@ -1410,6 +1410,16 @@ fun OwnTVShell(
 
                         selectedSection == MainSection.HOME -> HomeScreen(
                             vm = homeVm,
+                            tiles = if (tv.own.owntv.ui.theme.LookOptions.look?.homeTiles == true) tv.own.owntv.features.home.homeTileSections(visibleSections) else emptyList(),
+                            onOpenSection = { section ->
+                                // The button goes with Home, so the screen it opens takes focus.
+                                if (section == MainSection.SEARCH) {
+                                    searchVm.setQuery("")
+                                    trendingSearchActive = false
+                                    searchTakesFocus = true
+                                } else restoreFocus = true
+                                onSelectSection(section)
+                            },
                             movieVm = movieVm,
                             seriesVm = seriesVm,
                             // Skip the fullscreen player when the global external-player toggle is on
@@ -1548,6 +1558,7 @@ fun OwnTVShell(
                             restoreFocus = restoreFocus,
                             onRestored = { restoreFocus = false },
                             onEntryHook = { vodEntry = it },
+                            trailersAllowed = playerMode == PlayerMode.NONE,
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -1557,6 +1568,7 @@ fun OwnTVShell(
                             restoreFocus = restoreFocus,
                             onRestored = { restoreFocus = false },
                             onEntryHook = { vodEntry = it },
+                            trailersAllowed = playerMode == PlayerMode.NONE,
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -1729,6 +1741,10 @@ fun OwnTVShell(
             pulseEnabled = ambientGlowPulse && shellAnimationLevel != tv.own.owntv.core.theme.AnimationLevel.OFF,
             modifier = Modifier.fillMaxSize(),
         )
+      }
+
+      if (tv.own.owntv.features.shell.components.LooksPopupState.open) {
+          tv.own.owntv.features.shell.components.LooksPopup(onDismiss = { tv.own.owntv.features.shell.components.LooksPopupState.open = false })
       }
 
       // Unobtrusive background-sync pill (bottom middle): visible while any catalog sync runs —
@@ -2408,6 +2424,8 @@ fun OwnTVShell(
                     onViewChangelog = { showChangelog = true },
                 )
             }
+        } else if (selectedSection != MainSection.SETTINGS && playerMode == PlayerMode.NONE) {
+            tv.own.owntv.features.nasbackup.NasUpdateToast()
         }
     }
     }

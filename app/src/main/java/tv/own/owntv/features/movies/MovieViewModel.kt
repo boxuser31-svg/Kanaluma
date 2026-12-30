@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.isActive
@@ -343,7 +344,11 @@ class MovieViewModel(
             resolvedMeta[m.id]?.let { emit(MovieMeta(m.id, it)); return@transformLatest }
             delay(tv.own.owntv.core.metadata.MetadataRepository.FOCUS_DEBOUNCE_MS)
             // Some Xtream panels keep a film's plot out of their list; asked once the film has settled.
-            providerDetails.complete(m).takeIf { it != m }?.let { _selectedMovie.compareAndSet(m, it) }
+            providerDetails.complete(m).takeIf { it != m }?.let { full ->
+                _selectedMovie.compareAndSet(m, full)
+                // The list is not reloaded for it, so a tile without a picture gets the panel's here.
+                full.posterUrl?.takeIf { it.isNotBlank() && m.posterUrl.isNullOrBlank() }?.let { _cachedPosters.value += m.id to it }
+            }
             jellyfinProgress.refreshTitle(MediaType.MOVIE, m.id)
             val cache = runCatching { metadata.resolveMovie(m) }.getOrNull()
             if (cache != null) {
@@ -352,6 +357,8 @@ class MovieViewModel(
             }
             emit(MovieMeta(m.id, cache))
         }
+        // Movies left the screen: only now are the fetched details written, as that reloads the list.
+        .onCompletion { viewModelScope.launch { runCatching { providerDetails.save() } } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** TMDB metadata tagged with the movie id it was resolved for, so the UI never shows stale meta on a
@@ -475,7 +482,7 @@ class MovieViewModel(
         .flatMapLatest { (args, cs) ->
             // Hidden items/categories are filtered on each fresh PagingData inside the pager chain —
             // a customization change re-creates the pager (same pattern as Live TV).
-            Pager(PagingConfig(pageSize = 60, prefetchDistance = 30, initialLoadSize = 90, maxSize = 300)) {
+            Pager(PagingConfig(pageSize = 60, prefetchDistance = 30, initialLoadSize = 150, maxSize = 300, jumpThreshold = 300)) {
                 pagingSource(args.key, args.ctx, args.query, args.sort, cs.cust)
             }.flow.map { paging ->
                 val cust = cs.cust
@@ -590,7 +597,7 @@ class MovieViewModel(
         }
     }
     fun setSearchQuery(query: String) { _search.value = query }
-    fun onMovieFocused(movie: MovieEntity) { _selectedMovie.value = movie }
+    fun onMovieFocused(movie: MovieEntity) { _selectedMovie.value = providerDetails.known(movie) }
 
     /** Search's "Go to movie": the titles scroll to [reveal] and focus it, then call [revealDone]. */
     private val _reveal = MutableStateFlow<tv.own.owntv.features.search.Reveal?>(null)

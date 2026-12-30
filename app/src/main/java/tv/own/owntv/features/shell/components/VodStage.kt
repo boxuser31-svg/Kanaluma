@@ -4,9 +4,11 @@ import tv.own.owntv.ui.theme.stageTone
 import tv.own.owntv.ui.stage.StageTitleArt
 import tv.own.owntv.ui.stage.backdropLeftWash
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -184,7 +186,9 @@ private const val BACKDROP_SETTLE_MS = 260L
  * the page on its left (34%) and bottom (38%), under the left and bottom washes so the hero always reads.
  */
 @Composable
-internal fun VodCinematicBackdrop(url: String?, series: Boolean, modifier: Modifier = Modifier) {
+internal fun VodCinematicBackdrop(url: String?, series: Boolean, modifier: Modifier = Modifier, hidden: Boolean = false) {
+    // Fades away under a playing trailer.
+    val shown by animateFloatAsState(if (hidden) 0f else 1f, ownTvTween(420), label = "vodBackdropShown")
     var settled by remember { mutableStateOf(url) }
     // Art already shown once is in the image cache: it swaps at once; only new art waits the settle.
     val seen = remember { HashSet<String>() }
@@ -198,7 +202,7 @@ internal fun VodCinematicBackdrop(url: String?, series: Boolean, modifier: Modif
     val wash = StageColors.Wash
     // object-position 30% 40% (Movies) / 100% 40% (Series), as drawn.
     val focus = BiasAlignment(if (series) 1f else -0.4f, -0.2f)
-    Box(modifier.fillMaxWidth(1400f / 1920f).aspectRatio(1400f / 720f).dissolveEdges(start = 0.34f, bottom = 0.38f)) {
+    Box(modifier.graphicsLayer { alpha = shown }.fillMaxWidth(1400f / 1920f).aspectRatio(1400f / 720f).dissolveEdges(start = 0.34f, bottom = 0.38f)) {
         Crossfade(targetState = settled, animationSpec = ownTvTween(420), label = "vodBackdrop") { u ->
             if (!u.isNullOrBlank()) {
                 AsyncImage(model = u, contentDescription = null, contentScale = ContentScale.Crop, alignment = focus, modifier = Modifier.fillMaxSize())
@@ -219,16 +223,24 @@ internal fun VodCinematicBackdrop(url: String?, series: Boolean, modifier: Modif
     }
 }
 
+/** The Cinematic hero's own height, which leaves room for two whole rows of posters under it. */
+internal val VodHeroHeight = 256.mpx
+
+/** A hero at least this high has room for the big title art and the cast. */
+private val VodHeroFull = 400.mpx
+
 /**
- * The Cinematic hero: title art 170 high (the name in 92/800 when there is none or it
- * fails to load), the meta line, a two-line synopsis and six cast photos. Display only — focus never
- * leaves the poster row.
+ * The Cinematic hero: title art 120 high (the name when there is none or it fails to load), the meta line
+ * and a two-line synopsis. Made taller in Settings › Panel widths, it has the title art 170 high and six
+ * cast photos. Display only — focus never leaves the posters.
  */
 @Composable
 internal fun VodHero(info: VodTitleInfo, modifier: Modifier = Modifier) {
-    Column(modifier.clipToBounds()) {
+    BoxWithConstraints(modifier.clipToBounds()) {
+        val full = maxHeight >= VodHeroFull
+        Column {
         var logoFailed by remember(info.logoUrl) { mutableStateOf(false) }
-        Box(Modifier.fillMaxWidth().height(170.mpx), contentAlignment = Alignment.BottomStart) {
+        Box(Modifier.fillMaxWidth().height(if (full) 170.mpx else 120.mpx), contentAlignment = Alignment.BottomStart) {
             if (!info.logoUrl.isNullOrBlank() && !logoFailed) {
                 StageTitleArt(
                     url = info.logoUrl,
@@ -251,7 +263,8 @@ internal fun VodHero(info: VodTitleInfo, modifier: Modifier = Modifier) {
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 860.mpx),
             )
         }
-        if (info.cast.isNotEmpty()) VodCast(info.cast, 6, Modifier.padding(top = 20.mpx))
+        if (full && info.cast.isNotEmpty()) VodCast(info.cast, 6, Modifier.padding(top = 20.mpx))
+        }
     }
 }
 
@@ -411,6 +424,8 @@ internal fun vodLine(year: Int?, rating: Double?, runtimeSecs: Int?): AnnotatedS
     }
 }
 
+internal val VodListRowHeight = 118.mpx
+
 /**
  * `.vrow` (List view): 118 high, radius 20, padding 16, gap 20 — the poster 66×99 radius
  * 10, the title 21/700, the line 16 muted, the resume progress (260 wide) when started, the playlist mark.
@@ -427,7 +442,7 @@ internal fun VodListRow(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    StageRow(onClick = onClick, onLongClick = onLongClick, height = 118.mpx, horizontalPadding = 16.mpx, gap = 20.mpx, modifier = modifier.fillMaxWidth()) { focused ->
+    StageRow(onClick = onClick, onLongClick = onLongClick, height = VodListRowHeight, horizontalPadding = 16.mpx, gap = 20.mpx, modifier = modifier.fillMaxWidth()) { focused ->
         Box(Modifier.size(66.mpx, 99.mpx).clip(RoundedCornerShape(10.mpx)).background(StageColors.Ink.copy(alpha = 0.06f)), contentAlignment = Alignment.Center) {
             if (!posterUrl.isNullOrBlank()) {
                 AsyncImage(model = posterUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

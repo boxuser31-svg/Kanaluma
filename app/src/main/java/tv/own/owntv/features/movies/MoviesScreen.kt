@@ -21,24 +21,38 @@ import tv.own.owntv.core.live.hasFixedOrder
 import tv.own.owntv.features.live.edgeScrollSpec
 import tv.own.owntv.features.shell.components.VodCinematicBackdrop
 import tv.own.owntv.features.shell.components.VodDetailsCard
+import tv.own.owntv.features.shell.components.VodFocusPark
+import tv.own.owntv.features.shell.components.VodFocusParkSpot
+import tv.own.owntv.features.shell.components.VodGridStepper
 import tv.own.owntv.features.shell.components.VodGroupDetails
 import tv.own.owntv.features.shell.components.VodGroupLibrary
 import tv.own.owntv.features.shell.components.VodGroupOrganise
 import tv.own.owntv.features.shell.components.VodGroupWatch
 import tv.own.owntv.features.shell.components.VodHeader
 import tv.own.owntv.features.shell.components.VodHero
+import tv.own.owntv.features.shell.components.VodHeroHeight
 import tv.own.owntv.features.shell.components.VodListRow
+import tv.own.owntv.features.shell.components.VodListRowHeight
 import tv.own.owntv.features.shell.components.VodOptionsMenu
 import tv.own.owntv.features.shell.components.VodPosterArt
+import tv.own.owntv.features.shell.components.VodPosterPlaceholder
+import tv.own.owntv.features.shell.components.VodRowGap
 import tv.own.owntv.features.shell.components.VodSortMenu
 import tv.own.owntv.features.shell.components.VodSortTool
 import tv.own.owntv.features.shell.components.VodFixedSortTool
 import tv.own.owntv.features.shell.components.VodStepper
 import tv.own.owntv.features.shell.components.VodTitleInfo
+import tv.own.owntv.features.shell.components.VodToolHeight
+import tv.own.owntv.features.shell.components.VodTrailer
+import tv.own.owntv.features.shell.components.rememberRestedTrailer
+import tv.own.owntv.features.shell.components.awaitNextList
 import tv.own.owntv.features.shell.components.cinematicQualityBadges
 import tv.own.owntv.features.shell.components.vodCategoryEntries
+import tv.own.owntv.features.shell.components.vodCaptionHeight
 import tv.own.owntv.features.shell.components.vodCount
+import tv.own.owntv.features.shell.components.showItem
 import tv.own.owntv.features.shell.components.vodLine
+import tv.own.owntv.features.shell.components.vodPosterHeight
 import tv.own.owntv.features.shell.components.vodRating
 import tv.own.owntv.features.shell.components.vodSortLabel
 import tv.own.owntv.ui.stage.StageKeyHints
@@ -77,6 +91,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -94,6 +109,7 @@ import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import tv.own.owntv.features.live.LiveRailItem
 import tv.own.owntv.features.live.displayLabel
@@ -143,6 +159,8 @@ fun MoviesScreen(
     lockedKey: LiveKey? = null,
     /** Hands the shell this screen's way in from the rail (Separate: the open category; Cinematic: the title). */
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
+    /** False while something else plays (a video, or music in the background): no trailer then. */
+    trailersAllowed: Boolean = true,
 ) {
     val vm: MovieViewModel = koinViewModel()
     val lockVm: tv.own.owntv.features.categorylock.CategoryLockViewModel = koinViewModel()
@@ -275,9 +293,11 @@ fun MoviesScreen(
     // The List view scrolls a LazyListState, the grids (Cinematic and Separate) a LazyGridState.
     val usesList = viewMode == SettingsRepository.VodViewMode.LIST
     suspend fun scrollToIndex(i: Int) {
-        runCatching { if (usesList) effectiveListState.scrollToItem(i) else effectiveGridState.scrollToItem(i) }
+        runCatching { if (usesList) effectiveListState.scrollToItem(i) else effectiveGridState.showItem(i) }
     }
+    val currentGridState by rememberUpdatedState(effectiveGridState)
     val stepper = remember { VodStepper(scope) { effectiveListState } }
+    val gridStepper = remember { VodGridStepper(scope, { movies.peek(it) != null }) { currentGridState } }
     val playlistMarks by vm.playlistMarks.collectAsStateWithLifecycle()
     // Separate keeps the categories on screen; Cinematic opens them as a sheet (◀, or the Categories tool).
     var categoriesOpen by remember { mutableStateOf(false) }
@@ -289,6 +309,17 @@ fun MoviesScreen(
         .collectAsStateWithLifecycle()
     val catListState = rememberLazyListState()
     var gridPaneFocused by remember { mutableStateOf(false) }
+    // The titles themselves; the pane above also holds the search field and the tools.
+    var titlesFocused by remember { mutableStateOf(false) }
+    // Where focus waits while another category's titles load (see [VodFocusPark]).
+    val park = remember { VodFocusPark() }
+    // The category whose titles are in the list: just after a pick it still holds the old one's.
+    var shownKey by remember { mutableStateOf(selectedKey) }
+    LaunchedEffect(selectedKey) {
+        if (shownKey != selectedKey) movies.awaitNextList { it.id }
+        shownKey = selectedKey
+    }
+    var focusTitlesJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var railPaneFocused by remember { mutableStateOf(false) }
     // Tiles the provider gave no artwork for: ask for the TMDB poster already cached from an earlier
     // focus, so the placeholder is only shown when nothing at all is known. peek() reads the loaded
@@ -304,11 +335,14 @@ fun MoviesScreen(
                 .filter { it.posterUrl.isNullOrBlank() }
         }.distinctUntilChanged().collect { vm.onPosterlessVisible(it) }
     }
+    tv.own.owntv.ui.components.PreloadPosters(effectiveGridState, effectiveListState, usesList, movies.itemCount) { i ->
+        if (i < movies.itemCount) movies.peek(i)?.let { it.posterUrl?.takeIf { u -> u.isNotBlank() } ?: cachedPosters[it.id] } else null
+    }
     // Returning from the player: scroll to and focus the movie you just played (waits for the grid to load).
     LaunchedEffect(restoreFocus, movies.itemCount) {
         if (!restoreFocus || movies.itemCount == 0) return@LaunchedEffect
         val sel = selectedMovie
-        val idx = if (sel != null) movies.itemSnapshotList.items.indexOfFirst { it.id == sel.id } else -1
+        val idx = if (sel != null) movies.itemSnapshotList.indexOfFirst { it?.id == sel.id } else -1
         if (idx >= 0) {
             // Scroll whichever layout is on screen: scrolling only the grid state left LIST view
             // unscrolled, so a movie further down was never composed and focus fell to the category rail
@@ -364,8 +398,8 @@ fun MoviesScreen(
 
         val targetId = contextMovieId
         if (targetId == null) { contextMovieIndex = -1; return@LaunchedEffect }
-        val items = movies.itemSnapshotList.items
-        val idx = items.indexOfFirst { it.id == targetId }
+        // By position, placeholders included: `items` leaves out pages not loaded and shifts the index.
+        val idx = movies.itemSnapshotList.indexOfFirst { it?.id == targetId }
         if (idx >= 0) {
             // Item survived — re-focus it directly.
             scrollToIndex(idx)
@@ -378,8 +412,8 @@ fun MoviesScreen(
             if (settled.isEmpty()) {
                 runCatching { firstItemFocus.requestFocus() } // nothing left; firstItemFocus attaches to the next item that loads
             } else {
-                val neighbor = settled.getOrNull(contextMovieIndex.coerceAtLeast(0)) ?: settled.last()
-                val neighborIdx = items.indexOfFirst { it.id == neighbor.id }.coerceAtLeast(0)
+                val neighbor = movies.itemSnapshotList.getOrNull(contextMovieIndex.coerceAtLeast(0)) ?: settled.last()
+                val neighborIdx = movies.itemSnapshotList.indexOfFirst { it?.id == neighbor.id }.coerceAtLeast(0)
                 scrollToIndex(neighborIdx)
                 // selFocus is bound to selectedMovie; reuse the generic firstItemFocus path only if that
                 // fails. Here we re-purpose contextFocus by re-binding it: re-request after a frame so the
@@ -401,16 +435,20 @@ fun MoviesScreen(
     // From the categories to the titles: the remembered movie, else the first; a locked one's Enter PIN button; else the search field.
     fun focusTitles() {
         val targetId = if (rememberMovies) perCategoryMovieIds[selectedKey] ?: selectedMovie?.id else selectedMovie?.id
-        scope.launch {
+        focusTitlesJob?.cancel()
+        // Never on a title of the category just left: it goes away when the new titles arrive.
+        if (shownKey != selectedKey) park.take()
+        focusTitlesJob = scope.launch {
+            snapshotFlow { shownKey == selectedKey }.first { it }
+            withFrameNanos { }
             if (movies.itemCount > 0) {
-                val targetIdx = targetId?.let { id -> movies.itemSnapshotList.items.indexOfFirst { it.id == id }.takeIf { it >= 0 } } ?: 0
+                val targetIdx = targetId?.let { id -> movies.itemSnapshotList.indexOfFirst { it?.id == id }.takeIf { it >= 0 } } ?: 0
                 scrollToIndex(targetIdx)
                 withFrameNanos { }
-                // A category just picked is still loading: the first attempt can land on a title of the
-                // old list, which then vanishes and drops focus to the rail. So keep watching for about
-                // 0.7 s and take focus back whenever the titles lost it.
+                // Watch for about 0.7 s and take focus back whenever the titles lost it. A key press ends
+                // it (paneModifier).
                 repeat(40) {
-                    if (!gridPaneFocused) {
+                    if (!titlesFocused) {
                         if (!(targetId != null && focusCurrentTitle())) runCatching { firstItemFocus.requestFocus() }
                     }
                     withFrameNanos { }
@@ -498,6 +536,16 @@ fun MoviesScreen(
     // The toolbar and the titles: one focus group, entered on a title, never the search field.
     val paneModifier = Modifier
         .onFocusChanged { gridPaneFocused = it.hasFocus }
+        .onPreviewKeyEvent { e ->
+            when {
+                e.type != KeyEventType.KeyDown -> false
+                // Still waiting for the titles: the key has nothing to act on yet.
+                park.focused -> true
+                // Between two posters the remote's ▲▼ belong to the grid, whatever holds focus for that moment.
+                gridStepper.target != null && !titlesFocused && (e.key == Key.DirectionUp || e.key == Key.DirectionDown) -> true
+                else -> { focusTitlesJob?.cancel(); false }
+            }
+        }
         .chNavPaging(
             enabled = chNavEnabled,
             upSkip = chNavUpSkip,
@@ -507,18 +555,20 @@ fun MoviesScreen(
             // pointless and janks, so disable long-press there — short-press skipping stays.
             longPressEnabled = { selectedKey != LiveKey.All },
             lastIndex = { movies.itemCount - 1 },
-            currentTargetIndex = {
+            currentTargetIndex = target@{
+                gridStepper.target?.let { return@target it }
                 val sel = selectedMovie
-                val idx = if (sel != null) movies.itemSnapshotList.items.indexOfFirst { it.id == sel.id } else -1
+                val idx = if (sel != null) movies.itemSnapshotList.indexOfFirst { it?.id == sel.id } else -1
                 if (idx >= 0) idx
                 else if (usesList) effectiveListState.firstVisibleItemIndex
                 else effectiveGridState.firstVisibleItemIndex
             },
             onJumpToIndex = { idx ->
+                if (!usesList) gridStepper.stepTo(idx)
                 // Scroll the target into view, then set it as the selected movie so selFocus binds to it
                 // (gridFocusTarget keys on selectedMovie.id), and request focus after one frame.
-                scope.launch {
-                    val item = movies.itemSnapshotList.items.getOrNull(idx)
+                else scope.launch {
+                    val item = movies.itemSnapshotList.getOrNull(idx)
                     scrollToIndex(idx)
                     withFrameNanos { }
                     if (item != null) {
@@ -534,9 +584,9 @@ fun MoviesScreen(
         )
         .focusProperties {
             onEnter = {
-                val landed = (targetMovieId != null && focusCurrentTitle()) || runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)
+                val landed = park.taking || (targetMovieId != null && focusCurrentTitle()) || runCatching { firstItemFocus.requestFocus() }.getOrDefault(false)
                 // Landed on a title: stop the default entry, which would go on to the search field.
-                if (landed) cancelFocusChange()
+                if (landed && !park.taking) cancelFocusChange()
             }
         }
         .focusProperties {
@@ -580,22 +630,32 @@ fun MoviesScreen(
     ) {
         // Horizontal geometry is a fraction of the 1920 design width, so every zoom reflows.
         val screenW = maxWidth
+        val screenH = maxHeight
         fun fx(px: Int) = screenW * (px / 1920f)
         if (cinematic) {
-            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 464.mpx
+            val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else VodHeroHeight
             val toolTop = 122.mpx + heroH
+            var trailerShowing by remember { mutableStateOf(false) }
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
                 VodCinematicBackdrop(
                     // The poster where there is no wide picture, once that is known.
                     titleInfo?.let { info -> info.backdropUrl ?: info.posterUrl.takeIf { selectedMovieMeta?.movieId == selectedMovie?.id } },
-                    series = false, modifier = Modifier.align(Alignment.TopEnd),
+                    series = false, modifier = Modifier.align(Alignment.TopEnd), hidden = trailerShowing,
                 )
+                // The highlight at rest on a title: its trailer, across the whole top behind the title.
+                val trailer = rememberRestedTrailer(
+                    id = selectedMovie?.id,
+                    stored = selectedMovieMeta?.takeIf { it.movieId == selectedMovie?.id && metadataMode.enrich }?.cache?.trailerKey,
+                    allowed = tv.own.owntv.ui.theme.LookOptions.trailers && trailersAllowed && titlesFocused && !categoriesOpen && contextMovie == null && trailerVideoKey == null,
+                )
+                if (trailer != null) VodTrailer(trailer, { trailerShowing = it }, Modifier.fillMaxWidth().height(toolTop))
                 VodHeader(
                     section = stringResource(R.string.common_nav_movies), category = headerLabel, count = vodCount(false, count).takeUnless { sealed },
                     showChevron = true, modifier = Modifier.padding(start = fx(84), top = 52.mpx).width(fx(900)),
                 )
                 titleInfo?.let { VodHero(it, Modifier.padding(start = fx(84), top = 122.mpx).width(fx(1000)).height(heroH)) }
                 Column(Modifier.padding(top = toolTop).fillMaxSize().then(paneModifier)) {
+                    VodFocusParkSpot(park)
                     Row(
                         Modifier.padding(start = fx(68), end = fx(64)).fillMaxWidth()
                             // ▼ from the toolbar returns to the title the hero shows, not the poster below the tool.
@@ -619,31 +679,35 @@ fun MoviesScreen(
                     if (movies.itemCount == 0) {
                         tv.own.owntv.features.categorylock.CategoryEmptyState(emptyText, sealed, onEnterPin, firstItemFocus, Modifier.padding(start = fx(84), top = 60.mpx), onNavigateLeft = { openCategories() })
                     } else {
-                        // The 196 × 294 posters, 26 apart, as many across as fit; the grid grows downwards
-                        // (a grid, not a single row). Glow room on every side.
+                        // Posters 2:3, 26 apart, as many across as fit; as tall as lets whole rows fill the
+                        // height left (294 at most), so no row is cut off. Glow room on every side.
                         val glowRoom = 24.mpx
                         val rowW = screenW - fx(84) - fx(64)
-                        val columns = ((rowW + 26.mpx) / 222.mpx).toInt().coerceAtLeast(1)
                         // A fixed gap under the toolbar that scrolling posters never enter; the grid's own
                         // top padding is only the room the focused poster's lift and ring need.
                         Spacer(Modifier.height(14.mpx))
-                        CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
+                        val caption = vodCaptionHeight(compact = true)
+                        val posterH = vodPosterHeight(screenH - toolTop - VodToolHeight - 14.mpx - 14.mpx - glowRoom, caption)
+                        val posterW = posterH / 1.5f
+                        val columns = ((rowW + 26.mpx) / (posterW + 26.mpx)).toInt().coerceAtLeast(1)
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides gridStepper.scrollSpec) {
                             LazyVerticalGrid(
                                 state = effectiveGridState,
                                 columns = GridCells.Fixed(columns),
                                 horizontalArrangement = Arrangement.spacedBy(26.mpx),
-                                verticalArrangement = Arrangement.spacedBy(30.mpx),
+                                verticalArrangement = Arrangement.spacedBy(VodRowGap),
                                 contentPadding = PaddingValues(start = fx(84), end = fx(64), top = 14.mpx, bottom = glowRoom),
-                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                modifier = Modifier.fillMaxWidth().weight(1f).onFocusChanged { titlesFocused = it.hasFocus },
                             ) {
                                 items(count = movies.itemCount, key = movies.itemKey { it.id }, contentType = movies.itemContentType { "movie" }) { index ->
-                                    val movie = movies[index] ?: return@items
+                                    val movie = movies[index] ?: return@items VodPosterPlaceholder(posterW, posterH, caption)
                                     val prog = movieProgress[movie.id]
                                     val done = prog?.let { vm.isMovieCompleted(it) } == true
                                     StagePoster(
                                         title = movie.name,
                                         rating = movie.rating?.takeIf { it > 0 }?.let(::vodRating),
-                                        width = 196.mpx, height = 294.mpx,
+                                        width = posterW, height = posterH,
+                                        compact = true,
                                         progress = prog?.takeIf { it.durationMs > 0 }?.let { it.positionMs.toFloat() / it.durationMs },
                                         watched = done,
                                         onClick = { startMovie(movie) },
@@ -655,11 +719,14 @@ fun MoviesScreen(
                                                 selectedId = targetMovieId, selectedFocus = selFocus,
                                                 firstItemFocus = firstItemFocus,
                                             )
+                                            .focusRequester(gridStepper.focus(index))
                                             .onFocusChanged { if (it.isFocused) onMovieFocus(movie) }
                                             .onPreviewKeyEvent { e ->
                                                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                                 when (e.key) {
                                                     Key.Menu -> { openMenu(movie, index); true }
+                                                    Key.DirectionDown -> gridStepper.step(index, down = true, movies.itemCount)
+                                                    Key.DirectionUp -> gridStepper.step(index, down = false, movies.itemCount)
                                                     // Start arrow (◀ LTR, ▶ RTL) from the first column opens the categories.
                                                     else -> e.key.horizontalDirection(layoutDirection) == HorizontalDirection.START && index % columns == 0 && run { categoriesOpen = true; true }
                                                 }
@@ -713,6 +780,7 @@ fun MoviesScreen(
                 )
             }
             Column(Modifier.padding(start = listX, top = top).width(listW).fillMaxHeight().then(paneModifier)) {
+                VodFocusParkSpot(park)
                 Row(
                     Modifier.fillMaxWidth().focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(10.mpx),
@@ -756,10 +824,10 @@ fun MoviesScreen(
                             state = effectiveListState,
                             verticalArrangement = Arrangement.spacedBy(6.mpx),
                             contentPadding = PaddingValues(start = glowRoom, end = glowRoom, bottom = 16.mpx),
-                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide),
+                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide).onFocusChanged { titlesFocused = it.hasFocus },
                         ) {
                             items(count = movies.itemCount, key = movies.itemKey { it.id }, contentType = movies.itemContentType { "movie" }) { index ->
-                                val movie = movies[index] ?: return@items
+                                val movie = movies[index] ?: return@items Spacer(Modifier.height(VodListRowHeight))
                                 val prog = movieProgress[movie.id]
                                 val done = prog?.let { vm.isMovieCompleted(it) } == true
                                 VodListRow(
@@ -800,17 +868,18 @@ fun MoviesScreen(
                     val posterW = (listW - 20.mpx * (columns - 1)) / columns
                     // A fixed gap under the toolbar that scrolled posters never enter (as Cinematic).
                     Spacer(Modifier.height(20.mpx))
-                    CompositionLocalProvider(LocalBringIntoViewSpec provides edgeScrollSpec) {
+                    val caption = vodCaptionHeight(compact = true)
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides gridStepper.scrollSpec) {
                         LazyVerticalGrid(
                             state = effectiveGridState,
                             columns = GridCells.Fixed(columns),
                             horizontalArrangement = Arrangement.spacedBy(20.mpx),
-                            verticalArrangement = Arrangement.spacedBy(30.mpx),
+                            verticalArrangement = Arrangement.spacedBy(VodRowGap),
                             contentPadding = PaddingValues(start = glowRoom, end = glowRoom, top = 12.mpx, bottom = 24.mpx),
-                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide),
+                            modifier = Modifier.fillMaxWidth().weight(1f).then(glowWide).onFocusChanged { titlesFocused = it.hasFocus },
                         ) {
                             items(count = movies.itemCount, key = movies.itemKey { it.id }, contentType = movies.itemContentType { "movie" }) { index ->
-                                val movie = movies[index] ?: return@items
+                                val movie = movies[index] ?: return@items VodPosterPlaceholder(posterW, posterW * 1.5f, caption)
                                 val prog = movieProgress[movie.id]
                                 val done = prog?.let { vm.isMovieCompleted(it) } == true
                                 StagePoster(
@@ -829,9 +898,16 @@ fun MoviesScreen(
                                             selectedId = targetMovieId, selectedFocus = selFocus,
                                             firstItemFocus = firstItemFocus,
                                         )
+                                        .focusRequester(gridStepper.focus(index))
                                         .onFocusChanged { if (it.isFocused) onMovieFocus(movie) }
                                         .onPreviewKeyEvent { e ->
-                                            if (e.type == KeyEventType.KeyDown && e.key == Key.Menu) { openMenu(movie, index); true } else false
+                                            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                            when (e.key) {
+                                                Key.Menu -> { openMenu(movie, index); true }
+                                                Key.DirectionDown -> gridStepper.step(index, down = true, movies.itemCount)
+                                                Key.DirectionUp -> gridStepper.step(index, down = false, movies.itemCount)
+                                                else -> false
+                                            }
                                         },
                                 ) { VodPosterArt(posterOf(movie), OwnTVIcon.MOVIES) }
                             }

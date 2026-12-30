@@ -26,6 +26,7 @@ class NasBackupViewModel(
     private val finder: NasFinder,
     private val destination: DownloadDestination,
     private val sync: NasSync,
+    private val update: NasUpdate,
 ) : ViewModel() {
     sealed interface Step {
         data object Servers : Step
@@ -34,6 +35,7 @@ class NasBackupViewModel(
         data class Browse(val server: DownloadServerProfile, val path: List<String>, val folders: List<String>) : Step
         data object Profiles : Step
         data object Password : Step
+        data object ShareSettings : Step
         data class Files(val server: DownloadServerProfile, val folders: List<String>, val files: List<NasBackupFile>) : Step
     }
 
@@ -42,6 +44,10 @@ class NasBackupViewModel(
     /** A backup comes first, so what is here now can always be put back. */
     fun toggleSync() = if (sync.status.value.on) sync.turn(false) else run { nas.backUp(); sync.turn(true) }
     fun syncNow() = sync.syncNow()
+    val updateStatus = update.status
+    fun toggleUpdates() = update.turn(!update.status.value.on)
+    fun checkUpdates() = update.checkNow()
+    fun installUpdate() = update.install()
     val profiles = servers.profiles
     private val _step = MutableStateFlow<Step?>(null)
     val step = _step.asStateFlow()
@@ -147,6 +153,14 @@ class NasBackupViewModel(
 
     fun backUpNow() = run { nas.backUp() }
     fun toggleDaily() = store.setDaily(!config.value.daily)
+
+    fun toggleSettings() { if (sync.status.value.settings) run { sync.shareSettings(null) } else go(Step.ShareSettings) }
+    /** A backup first here too: settings taken from another device can then be put back. */
+    fun shareSettings(how: SettingsStart) = run {
+        nas.backUp()
+        sync.shareSettings(how)
+        _step.value = null
+    }
 
     private suspend fun showFiles(profile: DownloadServerProfile, folders: List<String>) {
         _step.value = Step.Files(profile, folders, nas.list(profile, folders))

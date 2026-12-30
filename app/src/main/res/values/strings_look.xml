@@ -7,4 +7,8 @@
     <string name="look_royal_blue">Royal blue</string>
     <string name="look_top_menu">Top bar</string>
     <string name="look_top_menu_line">Named tabs along the top, always shown. Press Up or Back to reach them</string>
+    <string name="look_trailers">Trailers in Movies and Series</string>
+    <string name="look_trailers_line">Plays the trailer behind the title you rest on</string>
+    <string name="look_trailers_help">Starts after three seconds on a title, with sound, in the Cinematic layout. It needs movie details from TMDB and plays from YouTube. Turn it off if browsing gets slow.</string>
+    <string name="look_trailers_keywords">trailer intro preview video background youtube</string>
 </resources>

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -93,6 +94,7 @@ import tv.own.owntv.ui.stage.drawInnerRing
 import tv.own.owntv.ui.stage.stageFocusLook
 import tv.own.owntv.ui.stage.stageGlass
 import tv.own.owntv.ui.theme.StageColors
+import tv.own.owntv.ui.theme.lookCorner
 import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.mpxSp
 import tv.own.owntv.ui.theme.stageAccent
@@ -127,7 +129,7 @@ internal fun GuideVideo(
     val previewState by previewEngine.state.collectAsStateWithLifecycle()
     val playing = showVideo && previewState != tv.own.owntv.player.LivePreviewEngine.State.ERROR &&
         previewState != tv.own.owntv.player.LivePreviewEngine.State.IDLE
-    val r = 28.mpx
+    val r = 28.mpx.lookCorner
     val videoShadow = tv.own.owntv.ui.theme.stageShadow(0.55f)
     Box(
         modifier
@@ -170,7 +172,7 @@ internal fun GuideVideo(
 /** A card for the highlighted programme, top left: its poster, or the channel's logo above the title until there is one. */
 @Composable
 internal fun GuideCover(channel: ChannelEntity?, title: String?, artUrl: String?, modifier: Modifier = Modifier) {
-    Box(modifier.clip(RoundedCornerShape(20.mpx)).background(StageColors.Dim.copy(alpha = 0.18f))) {
+    Box(modifier.clip(RoundedCornerShape(20.mpx.lookCorner)).background(StageColors.Dim.copy(alpha = 0.18f))) {
         Column(
             Modifier.fillMaxSize().padding(20.mpx),
             verticalArrangement = Arrangement.SpaceBetween,
@@ -249,6 +251,14 @@ internal fun GuideProgrammeBlock(
     }
 }
 
+/** The half hours the ruler draws when [firstShown] half hours are scrolled past and [shown] fit; none within 12 minutes of [now]. */
+internal fun rulerTimes(windowStart: Long, windowEnd: Long, now: Long, firstShown: Int, shown: Int): List<Long> {
+    val slotMs = GuideGridDefaults.SlotMin * 60_000L
+    val first = windowStart + (slotMs - windowStart % slotMs) % slotMs
+    return (maxOf(0, firstShown - 1)..firstShown + shown + 1).map { first + it * slotMs }
+        .filter { it < windowEnd && kotlin.math.abs(it - now) > 12 * 60_000L }
+}
+
 /**
  * The ruler above the grid: a time every half hour (17/700 muted, tabular), none within 12 minutes of
  * now, and the accent chip on the now-line ("19:07"). Drawn from the shared scroll position.
@@ -259,25 +269,29 @@ internal fun GuideRuler(
     windowEnd: Long,
     now: Long,
     scrollPx: () -> Int,
+    width: Dp,
     modifier: Modifier = Modifier,
 ) {
     val formatTime = rememberSystemTimeFormatter()
     val a = stageAccent
-    val slotMs = GuideGridDefaults.SlotMin * 60_000L
-    val first = windowStart + (slotMs - windowStart % slotMs) % slotMs
-    val times = generateSequence(first) { it + slotMs }.takeWhile { it < windowEnd }
-        .filter { kotlin.math.abs(it - now) > 12 * 60_000L }.toList()
+    // Only the times in view, and one more on each side: a guide with a week of catch-up has about 500 of them,
+    // and laying them all out held up the opening of the guide.
+    val slotPx = with(androidx.compose.ui.platform.LocalDensity.current) { GuideGridDefaults.PxPerMin.toPx() } * GuideGridDefaults.SlotMin
+    val slotsShown = (with(androidx.compose.ui.platform.LocalDensity.current) { width.toPx() } / slotPx).toInt() + 1
+    val firstShown by remember(slotPx) { androidx.compose.runtime.derivedStateOf { (scrollPx() / slotPx).toInt() } }
+    val times = rulerTimes(windowStart, windowEnd, now, firstShown, slotsShown)
     val nowIn = now in windowStart..windowEnd
     Layout(
         modifier = modifier,
         content = {
+            val nowLine = GuideGridDefaults.look?.nowLine
             times.forEach { t ->
-                Text(formatTime(t), style = stageText(17, 700).copy(fontFeatureSettings = Tabular), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                androidx.compose.runtime.key(t) { Text(formatTime(t), style = stageText(17, 700).copy(fontFeatureSettings = Tabular), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             if (nowIn) {
                 Text(
-                    formatTime(now), style = stageText(15, 800).copy(fontFeatureSettings = Tabular), color = a.onAccent, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.background(a.accent, RoundedCornerShape(8.mpx)).padding(horizontal = 9.mpx, vertical = 3.mpx),
+                    formatTime(now), style = stageText(15, 800).copy(fontFeatureSettings = Tabular), color = if (nowLine != null) Color.Black else a.onAccent, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.background(nowLine ?: a.accent, RoundedCornerShape(8.mpx.lookCorner)).padding(horizontal = 9.mpx, vertical = 3.mpx),
                 )
             }
         },
@@ -308,8 +322,11 @@ internal fun GuideRuler(
 @Composable
 internal fun GuideChannelLabel(channel: ChannelEntity, name: String, dot: Color?, selected: Boolean, numberWidth: Dp, showNumber: Boolean, modifier: Modifier = Modifier) {
     val a = stageAccent
+    val look = GuideGridDefaults.look
     Row(
-        modifier.padding(start = 8.mpx),
+        modifier
+            .then(if (look != null && look.channel.alpha > 0f) Modifier.fillMaxHeight().padding(end = 3.mpx).background(look.channel, RoundedCornerShape(14.mpx.lookCorner)) else Modifier)
+            .padding(start = 8.mpx),
         horizontalArrangement = Arrangement.spacedBy(10.mpx),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -842,7 +859,7 @@ private fun GuideReviewRow(
             Text(
                 stringResource(R.string.common_percent, (s.score * 100).toInt()),
                 style = stageText(15, 800), color = LocalStagePalette.current.chipWarnText, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.background(LocalStagePalette.current.chipWarnFill, RoundedCornerShape(8.mpx))
+                modifier = Modifier.background(LocalStagePalette.current.chipWarnFill, RoundedCornerShape(8.mpx.lookCorner))
 .padding(horizontal = 9.mpx, vertical = 4.mpx),
             )
         }

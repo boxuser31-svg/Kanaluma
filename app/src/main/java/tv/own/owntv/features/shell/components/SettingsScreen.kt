@@ -667,6 +667,14 @@ fun SettingsScreen(
             onClick = { saveScroll(); dialogReturn = vodLayoutRowFocus; showVodLayout = true },
         ),
         RootRow(
+            "vod_trailers", TileTone.PRIMARY, OwnTVIcon.PLAY_CIRCLE,
+            title = stringResource(R.string.look_trailers),
+            desc = stringResource(R.string.look_trailers_line),
+            chip = stringResource(if (tv.own.owntv.ui.theme.LookOptions.trailers) R.string.common_on else R.string.common_off),
+            chipTone = if (tv.own.owntv.ui.theme.LookOptions.trailers) TileTone.PRIMARY else TileTone.SECONDARY,
+            onClick = { tv.own.owntv.ui.theme.LookOptions.playTrailers(!tv.own.owntv.ui.theme.LookOptions.trailers) },
+        ),
+        RootRow(
             tabRowKey(SettingsTab.PANEL_WIDTH), TileTone.PRIMARY, OwnTVIcon.PANEL_WIDTH,
             title = stringResource(R.string.settings_panel_width),
             desc = stringResource(R.string.settings_panel_width_description),
@@ -1030,6 +1038,8 @@ fun SettingsScreen(
                 chip = if (chNavEnabled) stringResource(R.string.common_on) else stringResource(R.string.common_off), chipTone = if (chNavEnabled) TileTone.PRIMARY else TileTone.SECONDARY) { open(SettingsTab.CH_NAV) },
             SettingsSearchEntry(stringResource(R.string.settings_group_layout), stringResource(R.string.settings_vod_layout), stringResource(R.string.settings_search_keywords_vod_layout), OwnTVIcon.LIST_GRID, TileTone.PRIMARY,
                 chip = stringResource(vodLayoutLabelRes(vodLayout)), chipTone = if (vodLayout == tv.own.owntv.core.settings.SettingsRepository.VodLayout.CINEMATIC) TileTone.PRIMARY else TileTone.SECONDARY) { saveScroll(); dialogReturn = searchFieldFocus; showVodLayout = true },
+            SettingsSearchEntry(stringResource(R.string.settings_group_layout), stringResource(R.string.look_trailers), stringResource(R.string.look_trailers_keywords), OwnTVIcon.PLAY_CIRCLE, TileTone.PRIMARY,
+                chip = stringResource(if (tv.own.owntv.ui.theme.LookOptions.trailers) R.string.common_on else R.string.common_off), chipTone = if (tv.own.owntv.ui.theme.LookOptions.trailers) TileTone.PRIMARY else TileTone.SECONDARY) { tv.own.owntv.ui.theme.LookOptions.playTrailers(!tv.own.owntv.ui.theme.LookOptions.trailers) },
             SettingsSearchEntry(stringResource(R.string.settings_group_layout), stringResource(R.string.settings_panel_width), stringResource(R.string.settings_search_keywords_panel_width), OwnTVIcon.PANEL_WIDTH, TileTone.PRIMARY,
                 chip = if (panelWidthCustom) stringResource(R.string.settings_live_latency_custom) else stringResource(R.string.settings_subtitle_default), chipTone = if (panelWidthCustom) TileTone.PRIMARY else TileTone.SECONDARY) { open(SettingsTab.PANEL_WIDTH) },
         SettingsSearchEntry(stringResource(R.string.settings_group_layout), stringResource(R.string.settings_guide_width), stringResource(R.string.settings_search_keywords_guide_width), OwnTVIcon.EPG, TileTone.PRIMARY,
@@ -2763,6 +2773,10 @@ private fun stageRowExtras(
             SettingValue.Segmented(liveViews.map { stringResource(if (it == tv.own.owntv.core.settings.SettingsRepository.LiveView.LIST) R.string.settings_view_list else R.string.settings_seg_guide) }, liveViews.indexOf(liveView)),
             onStep = { vm.setLiveView(cycle(liveViews, liveView, it)) },
             onClick = { vm.setLiveView(cycle(liveViews, liveView, 1)) },
+        ),
+        "vod_trailers" to RowExtra(
+            SettingValue.Switch(tv.own.owntv.ui.theme.LookOptions.trailers),
+            onClick = { tv.own.owntv.ui.theme.LookOptions.playTrailers(!tv.own.owntv.ui.theme.LookOptions.trailers) },
         ),
         "vod_layout" to RowExtra(
             SettingValue.Segmented(vodLayouts.map { stringResource(if (it == tv.own.owntv.core.settings.SettingsRepository.VodLayout.CINEMATIC) R.string.settings_vod_layout_cinematic else R.string.settings_seg_separate) }, vodLayouts.indexOf(vodLayout)),

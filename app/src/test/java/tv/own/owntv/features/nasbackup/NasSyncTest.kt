@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import tv.own.owntv.core.customize.SectionCustomizations
 
 class NasSyncTest {
     private val group = syncGroup("Roli")
@@ -43,5 +44,16 @@ class NasSyncTest {
     @Test fun aDeviceThatJoinsTakesWhatIsThereAndTheFirstOneGivesIt() {
         assertEquals(0L, changedAt("a", null, 0L, joining = true, now = 50L))
         assertEquals(50L, changedAt("a", null, 0L, joining = false, now = 50L))
+    }
+
+    @Test fun whatWasHiddenBeforeJoiningStaysHidden() {
+        val here = SectionCustomizations(hiddenCategories = setOf("1:10", "1:11"), hiddenItems = mapOf("1:5" to "Shop"))
+        val theirs = SectionCustomizations(hiddenCategories = setOf("1:12"), categoryNames = mapOf("1:12" to "News"), epgMatches = mapOf("1:7" to "bbc"))
+        val merged = theirs.keepingHidden(here)
+        assertEquals(setOf("1:10", "1:11", "1:12"), merged.hiddenCategories)
+        assertEquals(mapOf("1:5" to "Shop"), merged.hiddenItems)
+        assertEquals(theirs.categoryNames, merged.categoryNames)
+        assertEquals(theirs.epgMatches, merged.epgMatches)
+        assertEquals(merged, merged.keepingHidden(here))
     }
 }

@@ -111,11 +111,13 @@ fun OwnTVTheme(
         customAccent = customAccent,
         focusHighlight = focusHighlight,
         pageColour = LookOptions.colour,
+        look = LookOptions.look,
+        lookPalette = LookOptions.lookPalette,
     )
 
     CompositionLocalProvider(
         LocalOwnTVColors provides colors,
-        LocalStagePalette provides if (useDark) StagePalette.dark(LookOptions.colour) else StagePalette.Light,
+        LocalStagePalette provides (LookOptions.lookPalette?.takeIf { it.light == !useDark }?.palette ?: if (useDark) StagePalette.dark(LookOptions.colour) else StagePalette.Light),
         LocalThemeMode provides themeMode,
         LocalFocusBorderWidth provides focusBorderWidthDp.dp,
         LocalAnimationLevel provides animationLevel,

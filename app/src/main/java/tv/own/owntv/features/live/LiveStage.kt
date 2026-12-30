@@ -96,6 +96,7 @@ import tv.own.owntv.ui.stage.stageGlass
 import tv.own.owntv.ui.stage.stageSelectedBar
 import tv.own.owntv.ui.theme.StageColors
 import tv.own.owntv.ui.theme.StageRadii
+import tv.own.owntv.ui.theme.lookCorner
 import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.mpxSp
 import tv.own.owntv.ui.theme.stageAccent
@@ -212,7 +213,7 @@ internal fun LivePlate(
     height: androidx.compose.ui.unit.Dp,
     radius: androidx.compose.ui.unit.Dp = StageRadii.Plate,
 ) {
-    Box(Modifier.size(width, height).clip(RoundedCornerShape(radius))) {
+    Box(Modifier.size(width, height).clip(RoundedCornerShape(radius.lookCorner))) {
         ChannelLogoTile(logoUrl = logoUrl, modifier = Modifier.fillMaxSize(), fill = StageColors.ControlFill) {
             OwnTVIcon(OwnTVIcon.LIVE_TV, tint = StageColors.Dim, modifier = Modifier.align(Alignment.Center).size(height * 0.5f))
         }
@@ -338,7 +339,7 @@ internal fun LiveStagePane(
                 Text(
                     stringResource(R.string.content_preview_single_stream),
                     style = stageText(15, 700), color = Color.White,
-                    modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.mpx)).padding(horizontal = 12.mpx, vertical = 6.mpx),
+                    modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.mpx.lookCorner)).padding(horizontal = 12.mpx, vertical = 6.mpx),
                 )
             }
         }

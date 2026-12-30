@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -29,14 +30,18 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.koin.core.context.GlobalContext
 import tv.own.owntv.core.backup.BackupContainer
 import tv.own.owntv.core.backup.BackupCrypto
 import tv.own.owntv.core.backup.BackupManager
+import tv.own.owntv.core.customize.CustomizationStore
+import tv.own.owntv.core.customize.SectionCustomizations
 import tv.own.owntv.core.database.dao.ProfileDao
 import tv.own.owntv.core.database.dao.SourceDao
 import tv.own.owntv.core.download.DownloadServer
 import tv.own.owntv.core.download.DownloadServerProfileStore
 import tv.own.owntv.core.live.WatchSession
+import tv.own.owntv.core.model.MediaType
 import tv.own.owntv.core.repository.SeriesRepository
 import tv.own.owntv.core.sync.ImportFinalizer
 import tv.own.owntv.core.sync.SyncContentTypes
@@ -50,7 +55,7 @@ private const val PREFIX = "KanalumaSync_"
 private const val SUFFIX = ".own"
 private const val STAMP = "yyyyMMdd-HHmmss"
 
-private fun sha(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(Locale.ROOT, it) }
+internal fun sha(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(Locale.ROOT, it) }
 
 internal fun syncGroup(profileName: String): String = sha(profileName.trim().lowercase()).take(8)
 
@@ -93,6 +98,8 @@ private fun inner(text: String): Any? = when (text.trimStart().firstOrNull()) {
 }
 
 private const val CHANGED = "kanalumaChanged"
+private const val SETTINGS = "kanalumaSettings"
+private const val SHOWN_PLAYLIST = "defaultSourceId"
 private val PASSING = setOf("crypto", "lastSyncAt", "lastError", "maxConnections", "maxConnectionsProbedAt", "hlsSupported", CHANGED)
 
 /**
@@ -103,6 +110,13 @@ internal enum class SyncPart(val section: BackupManager.Section, val fields: Lis
     CUSTOMIZE(BackupManager.Section.CUSTOMIZE, listOf("customizations", "homeConfigs", "hideNewCategories", "tmdbOverrides")),
     SOURCES(BackupManager.Section.SOURCES, listOf("sources", "epgSources", "playlistAutoRefresh", "epgAutoRefresh", "epgUseLogos", "defaultSourceId")),
 }
+
+/**
+ * This, with everything [before] had hidden hidden as well. A device that joins takes the others' choices as a
+ * whole, and the groups and channels it had hidden until then must not come back with them.
+ */
+internal fun SectionCustomizations.keepingHidden(before: SectionCustomizations): SectionCustomizations =
+    copy(hiddenCategories = hiddenCategories + before.hiddenCategories, hiddenItems = before.hiddenItems + hiddenItems)
 
 /** When a part was last changed here: now when it [says] something else than last time, and never on a device just joining. */
 internal fun changedAt(says: String, before: String?, beforeAt: Long, joining: Boolean, now: Long): Long = when {
@@ -122,6 +136,8 @@ data class NasSyncStatus(
     /** Others are there, but only with profiles of another name. */
     val otherNames: Boolean = false,
     val problem: NasSyncProblem? = null,
+    /** Settings are shared as well. */
+    val settings: Boolean = false,
 )
 
 /**
@@ -143,18 +159,35 @@ class NasSync(
     private val importFinalizer: ImportFinalizer,
     private val catalogSync: CatalogSyncScheduler,
     private val watch: WatchSession,
+    private val customize: CustomizationStore,
 ) {
     private val prefs = context.getSharedPreferences("nas_sync", Context.MODE_PRIVATE)
     private val cache = context.cacheDir
     private val lock = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val _status = MutableStateFlow(NasSyncStatus(on = prefs.getBoolean(ON, false), lastAt = prefs.getLong(LAST, 0L)))
+    private val shared: SettingsShare = GlobalContext.get().get()
+    private val _status = MutableStateFlow(NasSyncStatus(on = prefs.getBoolean(ON, false), lastAt = prefs.getLong(LAST, 0L), settings = shared.on))
     val status = _status.asStateFlow()
 
     fun turn(on: Boolean) {
         prefs.edit().putBoolean(ON, on).apply()
         _status.value = _status.value.copy(on = on, problem = null)
         if (on) syncNow()
+    }
+
+    /** Settings shared from now on, starting [how] the user chose; null stops it and leaves every setting as it is. */
+    suspend fun shareSettings(how: SettingsStart?) {
+        lock.withLock {
+            if (how == null) shared.stop()
+            else {
+                val here = store.config.value.profiles.mapNotNull { id -> profiles.getById(id)?.let { id to syncGroup(it.name) } }.toMap()
+                shared.start(how, here)
+                // The others' files may have been merged before their settings were wanted.
+                prefs.edit().apply { prefs.all.keys.filter { it.startsWith(MERGED) }.forEach(::remove) }.apply()
+            }
+            _status.value = _status.value.copy(settings = shared.on)
+        }
+        syncNow()
     }
 
     fun syncNow() { scope.launch { pass() } }
@@ -269,7 +302,6 @@ class NasSync(
 
     /** This device's own file for [profile], with the times its parts were last changed. */
     private suspend fun write(profile: Long, group: String, password: String, joining: Boolean): Written = withContext(Dispatchers.IO) {
-        // The profile's own look and languages are left out: each device keeps its own.
         val file = File(backups.export(folder(), SECTIONS, password, setOf(profile), recordAsBackup = false).getOrThrow())
         val payload = BackupContainer.open(file, password)
         val json = JSONObject(payload.json)
@@ -282,6 +314,7 @@ class NasSync(
             prefs.edit().putString(part.name + group, says).putLong(part.name + AT + group, at).apply()
             changed.put(part.name, at)
         }
+        shared.export(profile, group)?.let { json.put(SETTINGS, it) }
         val says = sha(plainForm(json, unseal) + changed)
         file.writeBytes(BackupContainer.pack(payload.copy(json = json.put(CHANGED, changed).toString()), password))
         Written(file, says)
@@ -289,11 +322,24 @@ class NasSync(
 
     private suspend fun merge(file: File, profile: Long, group: String, password: String) {
         val theirs = withContext(Dispatchers.IO) { readOrRefuse(file, password) }
+        // Which playlist is shown is a setting. Core would also only ever bring one playlist and never "all".
+        if (theirs.has(SHOWN_PLAYLIST)) withContext(Dispatchers.IO) {
+            val payload = BackupContainer.open(file, password)
+            val json = JSONObject(payload.json).apply { remove(SHOWN_PLAYLIST) }
+            file.writeBytes(BackupContainer.pack(payload.copy(json = json.toString()), password))
+        }
         val changed = theirs.optJSONObject(CHANGED) ?: JSONObject()
         val joining = prefs.getLong(SyncPart.SOURCES.name + AT + group, 0L) == 0L
         val newer = SyncPart.entries.filter { changed.optLong(it.name, 0L) > prefs.getLong(it.name + AT + group, 0L) }
         val sections = SECTIONS - SyncPart.entries.map { it.section }.toSet() + newer.map { it.section }
+        // Never changed here since it joined: what it had hidden before is only in this device's own settings.
+        val hiddenBefore = if (SyncPart.CUSTOMIZE in newer && prefs.getLong(SyncPart.CUSTOMIZE.name + AT + group, 0L) == 0L)
+            HIDEABLE.associateWith { customize.observe(profile, it).first() } else emptyMap()
         backups.import(file, sections, password, BackupManager.ImportMode.MERGE, deviceSettings = false, intoProfile = profile).getOrThrow()
+        var keptHidden = false
+        hiddenBefore.forEach { (type, before) ->
+            customize.update(profile, type) { theirs -> theirs.keepingHidden(before).also { if (it != theirs) keptHidden = true } }
+        }
         // As of theirs, not as of now: it would otherwise pass for a change made here and be sent back as one.
         if (newer.isNotEmpty()) {
             val after = withContext(Dispatchers.IO) {
@@ -302,10 +348,14 @@ class NasSync(
             }
             val unseal = unsealer(after, password)
             prefs.edit().apply { newer.forEach { putString(it.name + group, partSays(after, it, unseal)); putLong(it.name + AT + group, changed.optLong(it.name)) } }.apply()
+            // What it had hidden is news to the others, so it goes out as a change made now.
+            if (keptHidden) prefs.edit().putLong(SyncPart.CUSTOMIZE.name + AT + group, System.currentTimeMillis()).apply()
             // A device that joins with a playlist the others lack brings it along.
             fun playlists(json: JSONObject) = json.optJSONArray(SyncPart.SOURCES.fields.first())?.length() ?: 0
             if (joining && SyncPart.SOURCES in newer && playlists(after) > playlists(theirs)) prefs.edit().putLong(SyncPart.SOURCES.name + AT + group, System.currentTimeMillis()).apply()
         }
+        // Last, when the playlists are here that a setting can name.
+        shared.merge(theirs.optJSONObject(SETTINGS), profile, group)
         // An episode watched elsewhere waits for its show's episodes; those few shows are loaded now.
         runCatching { series.loadEpisodesForPendingRecords() }.onFailure { if (it is CancellationException) throw it }
     }
@@ -353,20 +403,22 @@ class NasSync(
         if (has.channels + has.movies + has.series == 0) catalogSync.enqueueSync(source.id, reason = "restore", contentTypes = SyncContentTypes.enabledOf(source))
     }
 
-    private fun merged(group: String, device: String) = "merged_${group}_$device"
+    private fun merged(group: String, device: String) = "$MERGED${group}_$device"
 
     private companion object {
         const val TAG = "NasSync"
+        val HIDEABLE = listOf(MediaType.LIVE, MediaType.MOVIE, MediaType.SERIES)
         const val ON = "on"
         const val LAST = "last"
         const val SAID = "said_"
+        const val MERGED = "merged_"
         const val AT = "_at_"
         const val MAX_BYTES = 64L * 1024 * 1024
         const val OPEN_MS = 4_000L
         const val CLOSE_MS = 3_000L
         const val EVERY_MS = 15 * 60_000L
 
-        /** Playlists too, since the file is locked with the password. The look and other settings stay each device's own. */
+        /** Playlists too, since the file is locked with the password. Settings travel apart, when the user wants that: [SettingsShare]. */
         val SECTIONS = BackupManager.Section.entries.toSet() - BackupManager.Section.SETTINGS
     }
 }

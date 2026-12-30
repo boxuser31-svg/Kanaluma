@@ -62,9 +62,10 @@ internal class LiveCategoryMemory(private val scope: CoroutineScope, private val
 
         /**
          * Where the TV Guide opens: with "TV Guide follows Live TV" on, Live TV's remembered category
-         * ([stored]), or All channels when there is none it can show; off (null), the Guide keeps its own.
+         * ([stored]), or when there is none it can show the landing list, which is All channels unless the
+         * user hid that; off (null), the Guide keeps its own.
          */
         fun guideOpening(follows: Boolean, stored: String?, rail: List<LiveRailItem>): LiveKey? =
-            if (!follows) null else stored?.let { restoreKey(it, rail) } ?: LiveKey.All
+            if (!follows) null else stored?.let { restoreKey(it, rail) } ?: LiveViewModel.fallbackKey(rail)
     }
 }

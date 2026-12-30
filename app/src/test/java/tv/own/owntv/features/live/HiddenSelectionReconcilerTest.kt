@@ -149,4 +149,30 @@ class HiddenSelectionReconcilerTest {
         val rail = MutableStateFlow(rail(showAll = false, withFolder = false))
         assertEquals(LiveKey.Favorites, fallbackAfterSwitch(rail, LiveViewModel.defaultRail, LiveKey.Folder(1)))
     }
+
+    @Test
+    fun `turning off the selected group moves to All, or with All hidden to the first group that is on`() = runBlocking {
+        for (showAll in listOf(true, false)) {
+            val selected = MutableStateFlow<LiveKey>(LiveKey.Folder(9))
+            val on = rail(showAll)
+            val off = MutableStateFlow<Pair<Set<LiveKey>, List<LiveRailItem>>?>(emptySet<LiveKey>() to on + LiveRailItem(LiveKey.Folder(9), title = "Shop"))
+            val job = launch { reconcileOffGroup(off, selected) { false } }
+            delay(40)
+            assertEquals(LiveKey.Folder(9), selected.value)
+            off.value = setOf<LiveKey>(LiveKey.Folder(9)) to on
+            await("a group that is on") { selected.value == if (showAll) LiveKey.All else LiveKey.Folder(1) }
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun `a group missing from the rail but not turned off stays selected, and so does any under a lock`() = runBlocking {
+        val selected = MutableStateFlow<LiveKey>(LiveKey.Folder(9))
+        val missing = launch { reconcileOffGroup(MutableStateFlow(emptySet<LiveKey>() to rail(true)), selected) { false } }
+        val locked = launch { reconcileOffGroup(MutableStateFlow(setOf<LiveKey>(LiveKey.Folder(9)) to rail(true)), selected) { true } }
+        delay(40)
+        assertEquals(LiveKey.Folder(9), selected.value)
+        missing.cancel()
+        locked.cancel()
+    }
 }

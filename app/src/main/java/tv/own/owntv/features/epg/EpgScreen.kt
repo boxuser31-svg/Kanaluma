@@ -258,17 +258,24 @@ fun EpgScreen(
     // another playlist's folder). The header then reads "All channels" while the old filter still
     // empties the grid, so fall back to All, as Live TV does. Checked against the complete rail, never
     // the placeholder one, where a folder that still exists would look gone.
+    // The same for a group that was turned off, and for All channels when the user hid that: the guide then
+    // goes to the first group that is on.
     LaunchedEffect(railItems, categoryFilter, liveMode) {
-        val key = categoryFilter ?: return@LaunchedEffect
-        if (liveMode) return@LaunchedEffect
+        val key = categoryFilter ?: LiveKey.All
+        // Before the opening category is placed there is nothing to correct, and this must not get in first.
+        if (liveMode || !vm.opened) return@LaunchedEffect
         val rail = kotlinx.coroutines.withTimeoutOrNull(5_000) { liveVm.completeRail() } ?: return@LaunchedEffect
-        if (rail.none { it.key == key }) vm.placeCategoryFilter(null)
+        if (rail.none { it.key == key }) vm.placeCategoryFilter(LiveViewModel.fallbackKey(rail))
     }
     LaunchedEffect(Unit) {
         // The opening category, before the first load: Live TV's when the Guide follows it, otherwise
-        // the Guide's own — restored against the complete rail so a deleted folder falls back to All.
+        // the Guide's own — restored against the complete rail so a deleted folder falls back to All,
+        // or with All hidden to the first group that is on.
         if (!liveMode && !restoreFocus) {
-            vm.placeOpeningCategory({ liveVm.guideOpeningKey() }, { liveVm.completeRail() })
+            val placed = vm.placeOpeningCategory({ liveVm.guideOpeningKey() }, { liveVm.completeRail() })
+            if (!placed && vm.categoryFilter.value == null) {
+                kotlinx.coroutines.withTimeoutOrNull(5_000) { liveVm.completeRail() }?.let { vm.placeCategoryFilter(LiveViewModel.fallbackKey(it)) }
+            }
         }
         vm.load() // reload from DB each time the guide is opened
     }
@@ -290,6 +297,14 @@ fun EpgScreen(
         val ch = previewChannel ?: return@LaunchedEffect
         if (!previewOnOk) delay(700) // following the highlight: only once it settles
         liveVm.playPreview(ch)
+    }
+
+    // The preview keeps its channel while the guide is browsed, the last one watched included. When that
+    // channel's group is off, the guide would open on a channel it does not list.
+    LaunchedEffect(previewChannel?.id, state.channels, previewEnabled) {
+        val ch = previewChannel ?: return@LaunchedEffect
+        if (!previewEnabled || state.loading || state.channels.any { it.id == ch.id }) return@LaunchedEffect
+        if (!liveVm.isListed(ch)) liveVm.stopPreview()
     }
 
     val scope = rememberCoroutineScope()
@@ -535,7 +550,9 @@ fun EpgScreen(
         val timelineW = screenW - fx(48) - labelW - fx(64)
         LaunchedEffect(timelineW) { timelinePx = with(density) { timelineW.roundToPx() } }
 
-        val top = selected ?: state.channels.getOrNull(focusedRow)?.let { ch -> ch to programmeAt(vm.cachedProgrammes(ch), liveNow) }
+        // One whose group was turned off is no longer in the grid, and must not stay on top of it.
+        val listed = remember(state.channels) { state.channels.mapTo(HashSet()) { it.id } }
+        val top = selected?.takeIf { it.first.id in listed } ?: state.channels.getOrNull(focusedRow)?.let { ch -> ch to programmeAt(vm.cachedProgrammes(ch), liveNow) }
         val topChannel = top?.first
         val topProgramme = top?.second
         val full by produceState<EpgProgrammeEntity?>(null, topProgramme?.id) {
@@ -712,6 +729,7 @@ fun EpgScreen(
                         else maxOf(38f, (state.channels.maxOfOrNull { it.number?.toString()?.length ?: 0 } ?: 0) * 11f).mpx
                     GuideRuler(
                         windowStart = state.windowStart, windowEnd = state.windowEnd, now = liveNow, scrollPx = readScrollPx,
+                        width = timelineW,
                         modifier = Modifier.padding(start = gx).width(timelineW).height(40.mpx),
                     )
                     CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides edgeScrollSpec) {
@@ -991,7 +1009,8 @@ private fun GuideRow(
     // Cache peek first, so a row scrolled back into view draws at once; a miss reads this one channel.
     val cacheRevision by vm.cacheRevision.collectAsStateWithLifecycle()
     val programmes by produceState(initialValue = vm.cachedProgrammes(channel), channel.id, windowStart, cacheRevision) {
-        value = vm.cachedProgrammes(channel) ?: vm.programmesFor(channel)
+        // From the cache too: asking is also what reads the rows below this one ahead.
+        value = vm.programmesFor(channel)
         // Still empty: ask again a little later, twice, before the row settles on "No program".
         repeat(2) {
             if (value?.isNotEmpty() == true) return@produceState

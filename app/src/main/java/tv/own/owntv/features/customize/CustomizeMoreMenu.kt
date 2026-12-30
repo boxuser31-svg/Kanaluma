@@ -10,6 +10,9 @@ internal fun customizeMoreOptions(
     hideNewCategories: Boolean,
     hasPin: Boolean,
 ): List<Pair<String, String>> = listOfNotNull(
+    // Every listed category at once: the section and the filter in force.
+    CustomizeOption.ALL_ON.name to stringResource(R.string.groups_all_on),
+    CustomizeOption.ALL_OFF.name to stringResource(R.string.groups_all_off),
     // Bulk rename over every listed category, as the items page has it (the long-press span
     // stays). In ⋯ rather than the tool row: two more pills pushed ⋯ itself off the screen.
     "BULK" to stringResource(R.string.settings_bulk_rename_title),
@@ -26,4 +29,4 @@ internal fun customizeMoreOptions(
 )
 
 /** Key of the restore entry in the More menu (the others are the screen's existing string keys). */
-internal enum class CustomizeOption { RESTORE }
+internal enum class CustomizeOption { RESTORE, ALL_ON, ALL_OFF }

@@ -65,6 +65,7 @@ sealed interface EpgMessage {
     data object AddPlaylist : EpgMessage
     data class NoChannelsForQuery(val query: String) : EpgMessage
     data object MismatchedIds : EpgMessage
+    data object AllGroupsOff : EpgMessage
 }
 
 sealed interface EpgMatchSummary {
@@ -526,6 +527,20 @@ class EpgViewModel(
             // screen opened, in which case the first value is that sync's result and must be loaded.
             .drop(if (epgActivity.active.value.isEmpty()) 1 else 0)
             .onEach { load() }
+            .launchIn(viewModelScope)
+        // Another order means another guide wins where two have a channel: load() drops the rows for it.
+        epgSourceStore.sources
+            .map { sources -> sources.map { it.id } }
+            .distinctUntilChanged()
+            .drop(1)
+            .onEach { load() }
+            .launchIn(viewModelScope)
+        guideFallback.changed
+            .onEach {
+                clearRows()
+                _cacheRevision.value++
+                load()
+            }
             .launchIn(viewModelScope)
         // Re-read a row when its channel's past days arrive from the provider's archive (asked for by the
         // rows on screen, see requestArchiveGuide). They are stored apart from every feed, so the stored
@@ -1095,6 +1110,8 @@ class EpgViewModel(
         val message = when {
             stored == 0 && !unmatchedGuide -> null // handled by the "No EPG added" prompt (hasEpgSources=false)
             channels.isEmpty() && q.isNotBlank() -> EpgMessage.NoChannelsForQuery(q)
+            channels.isEmpty() && hiddenCatIds.isNotEmpty() &&
+                categoryDao.observe(playlistIds, MediaType.LIVE).first().all { it.id in hiddenCatIds } -> EpgMessage.AllGroupsOff
             channels.isEmpty() -> EpgMessage.MismatchedIds
             else -> null
         }

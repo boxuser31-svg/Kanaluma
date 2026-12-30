@@ -374,6 +374,8 @@ fun CustomizeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     "PIN_CHANGE" -> checkingPin = PinEdit.CHANGE
                     "PIN_REMOVE" -> checkingPin = PinEdit.REMOVE
                     CustomizeOption.RESTORE.name -> restoringDefaults = true
+                    CustomizeOption.ALL_ON.name -> vm.setGroupsHidden(section, rows.map { it.key }, hidden = false)
+                    CustomizeOption.ALL_OFF.name -> vm.setGroupsHidden(section, rows.map { it.key }, hidden = true)
                 }
             },
             onDismiss = { showMoreMenu = false },

@@ -72,7 +72,7 @@ internal fun GuideSourcesDialog(onAutoMatchAll: () -> Unit, onDismiss: () -> Uni
                 Row(Modifier.fillMaxWidth().padding(top = 14.mpx), horizontalArrangement = Arrangement.spacedBy(12.mpx, Alignment.End)) {
                     StageButton(stringResource(R.string.guide_sources_match_all), onClick = { onDismiss(); onAutoMatchAll() }, height = 56.mpx, textSize = 18)
                     StageButton(
-                        stringResource(R.string.guide_sources_sync_all), onClick = { sources.forEach(vm::resync) }, icon = OwnTVIcon.REFRESH, height = 56.mpx, textSize = 18,
+                        stringResource(R.string.guide_sources_sync_all), onClick = vm::resyncAll, icon = OwnTVIcon.REFRESH, height = 56.mpx, textSize = 18,
                         modifier = Modifier.focusRequester(first),
                     )
                     StageButton(stringResource(R.string.common_done), onClick = onDismiss, height = 56.mpx, textSize = 18, tinted = true)

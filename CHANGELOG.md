@@ -15,6 +15,8 @@
 - **Guide sources in the guide: change their order and sync one or all of them there**
 - **Switch guide lists the guides of every source, with what each has on now**
 - **Sync devices through the NAS: playlists, favourites, history, positions and guide choices**
+- **Turn groups on or off from the category list, one by one or all at once**
+- **Guides button above the TV Guide: refresh all guides or one, and choose which is used first**
 
 ## v6.0.2 — 2026-12-30
 

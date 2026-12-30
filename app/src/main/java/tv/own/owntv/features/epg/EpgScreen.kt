@@ -104,6 +104,7 @@ private fun epgMessageText(message: EpgMessage): String = when (message) {
     EpgMessage.AddPlaylist -> stringResource(R.string.content_epg_add_playlist)
     is EpgMessage.NoChannelsForQuery -> stringResource(R.string.content_epg_no_channels_query, message.query)
     EpgMessage.MismatchedIds -> stringResource(R.string.content_epg_mismatched_ids)
+    EpgMessage.AllGroupsOff -> stringResource(R.string.groups_guide_all_off)
 }
 
 /** The one line an auto-match outcome reads as — beside the Guide's button, and in the shell's toast off it. */
@@ -421,6 +422,8 @@ fun EpgScreen(
     var orderOpen by remember { mutableStateOf(false) }
     var dayOpen by remember { mutableStateOf(false) }
     var sourcesOpen by remember { mutableStateOf(false) }
+    val guidesTool = remember { FocusRequester() }
+    var groupsOpen by remember { mutableStateOf(false) }
     var sheetOpen by remember { mutableStateOf(false) }
     var sheetHadFocus by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
@@ -429,7 +432,7 @@ fun EpgScreen(
     // Where focus goes back to when an overlay closes: the control or button that opened it.
     var returnTo by remember { mutableStateOf<(() -> Unit)?>(null) }
     val anyOverlay = menuFor != null || detailsFor != null || channelMenuFor != null || recordMenuFor != null || matchingChannel != null ||
-        offsetChannel != null || orderOpen || dayOpen || sourcesOpen || review.isNotEmpty()
+        offsetChannel != null || orderOpen || dayOpen || sourcesOpen || groupsOpen || review.isNotEmpty()
     var hadOverlay by remember { mutableStateOf(false) }
     LaunchedEffect(anyOverlay) {
         if (anyOverlay) { hadOverlay = true; return@LaunchedEffect }
@@ -641,6 +644,11 @@ fun EpgScreen(
                 StageTool(text = null, icon = OwnTVIcon.SEARCH, onClick = { searchOpen = true })
             }
             if (onListView != null) StageTool(text = stringResource(R.string.content_live_list_view), icon = OwnTVIcon.LIST, onClick = onListView)
+            StageTool(
+                text = if (narrow) null else stringResource(R.string.guide_sources_button), icon = OwnTVIcon.REFRESH,
+                onClick = { returnTo = { runCatching { guidesTool.requestFocus() } }; sourcesOpen = true },
+                modifier = Modifier.focusRequester(guidesTool),
+            )
             Spacer(Modifier.weight(1f))
             matchSummary?.takeIf { review.isEmpty() }?.let {
                 Text(
@@ -831,6 +839,7 @@ fun EpgScreen(
                 focusRequester = sheetFocus,
                 sheetTitle = stringResource(R.string.content_epg_guide_category),
                 sheetHint = stringResource(R.string.content_epg_category_hint),
+                onChooseGroups = { returnTo = { runCatching { categoryTool.requestFocus() } }; sheetOpen = false; groupsOpen = true },
                 modifier = Modifier
                     .padding(start = fx(24), top = 24.mpx, bottom = 24.mpx)
                     .width(fx(450))
@@ -919,6 +928,7 @@ fun EpgScreen(
     matchingChannel?.let { channel ->
         GuideSwitchDialog(vm, channel, onSources = { sourcesOpen = true }, onDismiss = { matchingChannel = null })
     }
+    if (groupsOpen) tv.own.owntv.features.customize.GroupsDialog(tv.own.owntv.core.model.MediaType.LIVE) { groupsOpen = false; vm.load() }
     if (sourcesOpen) GuideSourcesDialog(onAutoMatchAll = vm::autoMatchEpg, onDismiss = { sourcesOpen = false })
     if (review.isNotEmpty()) {
         val includeLogos by vm.includeGuideLogos.collectAsStateWithLifecycle()

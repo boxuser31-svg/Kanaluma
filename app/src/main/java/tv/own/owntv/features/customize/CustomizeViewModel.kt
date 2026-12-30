@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -137,7 +138,19 @@ class CustomizeViewModel(
     /** Categories of the selected section, in their customized order, including hidden ones. */
     val rows: StateFlow<List<CustomizeCatRow>> = combine(_section, ctx, _visibilityFilter) { s, c, filter ->
         Triple(s, c, filter)
-    }.flatMapLatest { (type, c, filter) ->
+    }.flatMapLatest { (type, c, filter) -> rowsOf(c, type).map { all -> all.filter { filter.accepts(it.hidden) } } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Every group of [type], on and off, for the "Turn groups on or off" list. */
+    fun groups(type: MediaType): Flow<List<CustomizeCatRow>> = ctx.filter { it.profileId >= 0 }.flatMapLatest { rowsOf(it, type) }
+
+    fun setGroupsHidden(type: MediaType, keys: List<String>, hidden: Boolean) {
+        val pid = ctx.value.profileId
+        if (pid < 0 || keys.isEmpty()) return
+        viewModelScope.launch { customize.setCategoriesHidden(pid, type, keys, hidden) }
+    }
+
+    private fun rowsOf(c: Ctx, type: MediaType): Flow<List<CustomizeCatRow>> =
             if (c.profileId < 0) flowOf(emptyList())
             else {
                 val sourceIds = c.sourceIdsFor(type)
@@ -182,11 +195,8 @@ class CustomizeViewModel(
                     // A moved category keeps its position; the rest stay in playlist order around it.
                     val (pinned, rest) = entries.partition { it.key in cust.categoryPositions }
                     placePinned(rest, pinned.map { it to cust.categoryPositions.getValue(it.key) })
-                        .filter { filter.accepts(it.hidden) }
                 }
             }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // --- Span selection (shared machinery, see SpanSelector.kt) ---
 

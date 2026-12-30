@@ -561,6 +561,12 @@ fun MoviesScreen(
     // A locked category's Enter PIN opens them the same way.
     var searchEditing by remember { mutableStateOf(false) }
     fun openCategories() { if (cinematic) categoriesOpen = true else runCatching { railFocus.requestFocus() } }
+    var groupsOpen by remember { mutableStateOf(false) }
+    if (groupsOpen) tv.own.owntv.features.customize.GroupsDialog(tv.own.owntv.core.model.MediaType.MOVIE) {
+        groupsOpen = false
+        // Back to the category list, which shows what changed.
+        scope.launch { kotlinx.coroutines.delay(80); openCategories() }
+    }
     val searchLeft = Modifier.onDpadLeft({ !searchEditing && lockedKey == null }) { openCategories() }
     val listPin = tv.own.owntv.features.categorylock.rememberListPinFocus(movies.itemCount, firstItemFocus, { scrollToIndex(0) }) { focusTitles() }
     val sealed = selectedItem?.sealed == true
@@ -699,6 +705,7 @@ fun MoviesScreen(
                     focusRowIndex = railFocusRow,
                     onRowFocused = { railFocusRow = null },
                     onRowFocus = { catFocusIndex = it },
+                    onChooseGroups = { categoriesOpen = false; groupsOpen = true },
                     modifier = categoriesModifier
                         .padding(start = margin, top = top, bottom = 24.mpx)
                         .width(colW)
@@ -861,6 +868,7 @@ fun MoviesScreen(
                 focusRowIndex = railFocusRow,
                 onRowFocused = { railFocusRow = null },
                 onRowFocus = { catFocusIndex = it },
+                onChooseGroups = { categoriesOpen = false; groupsOpen = true },
                 sheetHint = stringResource(R.string.common_nav_movies),
                 modifier = categoriesModifier
                     .padding(start = fx(24), top = 24.mpx, bottom = 24.mpx)

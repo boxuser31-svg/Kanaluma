@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="groups_choose">Turn groups on or off</string>
+    <string name="groups_hint">%1$d of %2$d on. A group that is off is hidden, not deleted.</string>
+    <string name="groups_all_on">All on</string>
+    <string name="groups_all_off">All off</string>
+    <string name="groups_found_on">These on</string>
+    <string name="groups_found_off">These off</string>
+    <string name="groups_new">Groups added later</string>
+    <string name="groups_guide_all_off">All groups are off. Open the category list and choose Turn groups on or off.</string>
+</resources>

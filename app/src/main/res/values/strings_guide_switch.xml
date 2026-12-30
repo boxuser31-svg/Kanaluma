@@ -9,6 +9,7 @@
     <string name="guide_switch_loading">Loading…</string>
     <string name="guide_switch_nothing">Nothing on now</string>
     <string name="guide_switch_automatic">Use automatic</string>
+    <string name="guide_sources_button">Guides</string>
     <string name="guide_sources_title">Guide sources</string>
     <string name="guide_sources_hint">The guide at the top is used first. The arrows change the order.</string>
     <string name="guide_sources_fallback">No guide for a channel? Look in the other sources</string>

@@ -83,6 +83,7 @@ import tv.own.owntv.ui.stage.StagePlaylistMark
 import tv.own.owntv.ui.stage.StageProgress
 import tv.own.owntv.ui.stage.StageRow
 import tv.own.owntv.ui.stage.StageSearchField
+import tv.own.owntv.ui.stage.StageTool
 import tv.own.owntv.ui.stage.StageSheetItem
 import tv.own.owntv.ui.stage.StageSpecChip
 import tv.own.owntv.ui.stage.StageSurface
@@ -496,6 +497,8 @@ internal fun LiveCategories(
     onSearchQueryChange: ((String) -> Unit)? = null,
     /** The category search is being typed in (the player's sheet then leaves ◀ to the text cursor). */
     onSearchEditingChange: (Boolean) -> Unit = {},
+    /** Opens the list that turns groups on and off; null = no such button (the player's lists). */
+    onChooseGroups: (() -> Unit)? = null,
 ) {
     var localQuery by remember { mutableStateOf("") }
     val query = searchQuery ?: localQuery
@@ -586,7 +589,9 @@ internal fun LiveCategories(
             // Room for the 2 px outer focus ring, which the list would otherwise clip.
             contentPadding = PaddingValues(start = 4.mpx, end = 4.mpx, top = 4.mpx, bottom = 8.mpx),
         ) {
+            // One item with the search: the rows' places count from it.
             item(key = "__search__") {
+                Column {
                 StageSearchField(
                     query = query,
                     onQueryChange = setQuery,
@@ -601,6 +606,11 @@ internal fun LiveCategories(
                     radius = if (sheet) 16.mpx else 15.mpx,
                     horizontalPadding = if (sheet) 16.mpx else 18.mpx,
                 )
+                if (onChooseGroups != null) StageTool(
+                    text = stringResource(R.string.groups_choose), icon = OwnTVIcon.EYE_OFF, onClick = onChooseGroups,
+                    modifier = Modifier.padding(start = if (sheet) 8.mpx else 0.mpx).then(rightKey),
+                )
+                }
             }
             visible.forEachIndexed { pos, index ->
                 val entry = entries[index]

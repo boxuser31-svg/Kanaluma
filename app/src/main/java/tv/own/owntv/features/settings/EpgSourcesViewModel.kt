@@ -85,6 +85,17 @@ class EpgSourcesViewModel(
         }
     }
 
+    /** Refresh every guide now, but not one that was turned off before it was ever downloaded. */
+    fun resyncAll() {
+        viewModelScope.launch {
+            val refresh = settings.epgAutoRefresh.first()
+            store.getAll().filter { it.lastSyncAt != null || it.lastError != null || refresh[it.id]?.mode != EpgAutoRefresh.OFF }.forEach {
+                // KEEP: one that is already on its way is not started over.
+                epgSyncScheduler.enqueueSync(it.id, "manual_resync", epgDao.countForSources(listOf(it.id)), androidx.work.ExistingWorkPolicy.KEEP)
+            }
+        }
+    }
+
     fun update(source: EpgSource, name: String, url: String, userAgent: String?) {
         viewModelScope.launch {
             val updated = source.copy(name = name.trim().ifBlank { source.name }, url = url.trim(), userAgent = userAgent?.trim()?.takeIf { it.isNotBlank() })

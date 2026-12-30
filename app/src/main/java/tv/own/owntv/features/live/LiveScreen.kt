@@ -545,6 +545,12 @@ fun LiveScreen(
     BackHandler(enabled = categoriesOpen) { categoriesOpen = false; focusListAfterSheet(scope, ::focusCurrentRow, { channelPaneFocused }, ::focusChannelList) }
     // ◀ Categories, from a row, the search field or a locked category's Enter PIN: the sheet (Stage) or the column (Separate).
     fun openCategories() { if (separate) runCatching { railFocus.requestFocus() } else categoriesOpen = true }
+    var groupsOpen by remember { mutableStateOf(false) }
+    if (groupsOpen) tv.own.owntv.features.customize.GroupsDialog(tv.own.owntv.core.model.MediaType.LIVE) {
+        groupsOpen = false
+        // Back to the category list, which shows what changed.
+        scope.launch { kotlinx.coroutines.delay(80); openCategories() }
+    }
 
     val (categoryEntries, groupsHeading) = liveCategoryEntries(railItems, railCounts)
     val headerLabel = if (selectedItem?.key is LiveKey.Folder || selectedItem?.key is LiveKey.Custom) ProviderTags.parse(selectedLabel).name else selectedLabel
@@ -664,6 +670,7 @@ fun LiveScreen(
                 focusRowIndex = railFocusRow,
                 onRowFocused = { railFocusRow = null },
                 onRowFocus = { catFocusIndex = it },
+                onChooseGroups = { categoriesOpen = false; groupsOpen = true },
                 searchQuery = categoryQuery,
                 onSearchQueryChange = vm::setCategoryQuery,
                 modifier = categoriesModifier
@@ -956,6 +963,7 @@ fun LiveScreen(
                 focusRowIndex = railFocusRow,
                 onRowFocused = { railFocusRow = null },
                 onRowFocus = { catFocusIndex = it },
+                onChooseGroups = { categoriesOpen = false; groupsOpen = true },
                 searchQuery = categoryQuery,
                 onSearchQueryChange = vm::setCategoryQuery,
                 modifier = categoriesModifier

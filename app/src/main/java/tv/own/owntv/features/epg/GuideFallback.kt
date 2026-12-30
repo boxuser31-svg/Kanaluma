@@ -7,7 +7,9 @@ import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -89,6 +91,25 @@ internal fun guideNeed(chosen: String?, found: FoundGuide?, own: String?, hasPro
 }
 
 /**
+ * [found] without the ones that would reach another channel. Core also reads a match for a channel of another
+ * playlist with the same provider number or name, so that a re-added playlist keeps its matches. Two providers
+ * may use one number for different channels, and a channel with a working guide must keep it.
+ */
+internal fun safeFinds(found: Map<String, String>, channels: List<ChannelEntity>, matches: Map<String, String>, upcoming: Set<String>): Map<String, String> {
+    if (found.isEmpty()) return found
+    val names = channels.associate { CustomizeKeys.channel(it) to EpgMatcher.normalizeForEpg(it.matchName) }
+    val open = channels.filter { CustomizeKeys.channel(it).let { key -> key !in matches && key !in found } }
+    val byTail = open.groupBy { CustomizeKeys.tailOf(CustomizeKeys.channel(it)) }
+    val byName = open.groupBy { names.getValue(CustomizeKeys.channel(it)) }
+    fun hasGuide(channel: ChannelEntity) = channel.epgChannelId?.trim()?.lowercase()?.let { it in upcoming } == true
+    return found.filterKeys { key ->
+        val tail = CustomizeKeys.tailOf(key)
+        byTail[tail].orEmpty().none { hasGuide(it) || names[CustomizeKeys.channel(it)] != names[key] } &&
+            byName[EpgMatcher.normalizeForEpg(tail)].orEmpty().none(::hasGuide)
+    }
+}
+
+/**
  * A channel without a guide is looked up by name in the other guide sources, in their order: the first with a
  * sure match gives its guide, and when that one stays empty after a sync the next source is tried.
  */
@@ -110,6 +131,10 @@ class GuideFallback(
     private val prefs = context.getSharedPreferences("guide_fallback", Context.MODE_PRIVATE)
     private val _on = MutableStateFlow(prefs.getBoolean(ON, true))
     val on = _on.asStateFlow()
+
+    private val _changed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Channels were given another guide, or their own back. */
+    val changed = _changed.asSharedFlow()
 
     fun turn(on: Boolean) { prefs.edit().putBoolean(ON, on).apply(); _on.value = on }
 
@@ -162,7 +187,8 @@ class GuideFallback(
         val empty = (if (newOrder) emptyMap() else before.empty).toMutableMap()
         val clear = HashSet<String>()
         val search = ArrayList<ChannelEntity>()
-        for (ch in channelDao.allForSources(playlists, MAX_CHANNELS)) {
+        val channels = channelDao.allForSources(playlists, MAX_CHANNELS)
+        for (ch in channels) {
             val key = CustomizeKeys.channel(ch)
             if (key in cust.hiddenItems || key in before.leaveAlone) continue
             val chosen = cust.epgMatchResolver.epgIdFor(ch)?.trim()?.lowercase()
@@ -195,7 +221,10 @@ class GuideFallback(
         }
         // Nowhere to be found any more: back to the channel's own guide.
         left.forEach { ch -> CustomizeKeys.channel(ch).let { if (it in before.found) clear += it } }
-        val changed = picked.filter { (key, id) -> before.found[key]?.id != id }
+        // One that would also change another playlist's channel is not used, nor kept from before.
+        val safe = safeFinds(picked, channels, cust.epgMatches - clear, withProgrammes)
+        picked.keys.forEach { if (it !in safe && it in before.found) clear += it }
+        val changed = safe.filter { (key, id) -> before.found[key]?.id != id }
 
         val now = System.currentTimeMillis()
         synchronized(this@GuideFallback) {
@@ -209,7 +238,7 @@ class GuideFallback(
         val current = customize.observe(profile, MediaType.LIVE).first().epgMatches
         val give = changed.filterKeys { current[it] == cust.epgMatches[it] }
         if (clear.isNotEmpty()) customize.update(profile, MediaType.LIVE) { it.copy(epgMatches = it.epgMatches - clear) }
-        if (give.isEmpty()) { if (clear.isNotEmpty()) liveEpgReader.clearCache(); return@withContext }
+        if (give.isEmpty()) { if (clear.isNotEmpty()) { liveEpgReader.clearCache(); _changed.tryEmit(Unit) }; return@withContext }
         if (give.size <= FEW) {
             matches.match(profile, give)
         } else {
@@ -219,6 +248,7 @@ class GuideFallback(
             order.filter { feed -> idsOf[feed].orEmpty().any(wanted::contains) }.forEach { scheduler.enqueueAfterRunning(it, REASON, epgDao.countForSources(listOf(it))) }
         }
         liveEpgReader.clearCache()
+        _changed.tryEmit(Unit)
     }
 
     private companion object {

@@ -1,0 +1,621 @@
+diff --git a/core/src/main/java/tv/own/owntv/core/content/LinkedFolders.kt b/core/src/main/java/tv/own/owntv/core/content/LinkedFolders.kt
+index 1d11056..88ab006 100644
+--- a/core/src/main/java/tv/own/owntv/core/content/LinkedFolders.kt
++++ b/core/src/main/java/tv/own/owntv/core/content/LinkedFolders.kt
+@@ -182,6 +182,43 @@ internal class IdPagingSource<T : Any>(
+     }
+ }
+ 
++/**
++ * A whole table in one order, a page at a time. Room's own list sorts complete rows, plots included, and counts
++ * them by reading that sorted list to its end. With 200,000 films that took seconds on a TV box for every first
++ * page. Here [count] is one indexed count, and [page] sorts ids and reads only the rows it returns.
++ */
++internal class CountedPagingSource<T : Any>(
++    private val changes: PagingSource<Int, PlacedItem>,
++    private val count: suspend () -> Int,
++    private val page: suspend (limit: Int, offset: Int) -> List<T>,
++) : PagingSource<Int, T>() {
++    private var total: Int? = null
++
++    init {
++        changes.registerInvalidatedCallback(::invalidate)
++        registerInvalidatedCallback { changes.invalidate() }
++    }
++
++    override val jumpingSupported: Boolean get() = true
++
++    override fun getRefreshKey(state: PagingState<Int, T>): Int? =
++        state.anchorPosition?.let { maxOf(0, it - state.config.initialLoadSize / 2) }
++
++    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, T> = try {
++        val all = total ?: run {
++            changes.load(LoadParams.Refresh(key = 0, loadSize = 1, placeholdersEnabled = false))
++            count().also { total = it }
++        }
++        val window = pageWindow(params, all)
++        val data = if (window.isEmpty()) emptyList() else page(window.last - window.first + 1, window.first)
++        if (invalid) LoadResult.Invalid() else pageOf(data, window, all)
++    } catch (e: CancellationException) {
++        throw e
++    } catch (e: Exception) {
++        LoadResult.Error(e)
++    }
++}
++
+ /** The positions a load covers in a list of [total] items keyed by offset, as Room's own lists compute them. */
+ internal fun pageWindow(params: PagingSource.LoadParams<Int>, total: Int): IntRange {
+     val key = params.key ?: 0
+diff --git a/core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt b/core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt
+index 295f11e..9b0e1df 100644
+--- a/core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt
++++ b/core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt
+@@ -377,8 +377,10 @@ interface ChannelDao {
+ 
+     /** [countByCategory] for every category of [sourceIds] at once — the counts beside each Live TV group. */
+     @Query(
++        // Through the categories, not the rows' own sourceId: that column is in no index with categoryId, so
++        // asking for it read every row of the table (200,000 films: 400 ms on a PC, seconds on a TV box).
+         "SELECT categoryId, COUNT(*) AS itemCount FROM channels " +
+-            "WHERE sourceId IN (:sourceIds) AND categoryId IS NOT NULL GROUP BY categoryId",
++            "WHERE categoryId IN (SELECT id FROM categories WHERE sourceId IN (:sourceIds)) GROUP BY categoryId",
+     )
+     fun observeCountsByCategory(sourceIds: List<Long>): Flow<List<CategoryItemCount>>
+ 
+@@ -387,8 +389,10 @@ interface ChannelDao {
+ 
+     /** "All Channels" count with hidden categories excluded (matches the filtered ALL list). */
+     @Query(
+-        "SELECT COUNT(*) FROM channels WHERE sourceId IN (:sourceIds) " +
+-            "AND (categoryId IS NULL OR categoryId NOT IN (:excludedCategoryIds))",
++        // Everything minus the excluded categories: both halves are answered from an index alone.
++        "SELECT (SELECT COUNT(*) FROM channels WHERE sourceId IN (:sourceIds)) - " +
++            "(SELECT COUNT(*) FROM channels WHERE categoryId IN " +
++            "(SELECT id FROM categories WHERE id IN (:excludedCategoryIds) AND sourceId IN (:sourceIds)))",
+     )
+     fun countAllExcluding(sourceIds: List<Long>, excludedCategoryIds: List<Long>): Flow<Int>
+ 
+diff --git a/core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt b/core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt
+index 22e7148..3bea662 100644
+--- a/core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt
++++ b/core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt
+@@ -9,6 +9,7 @@ import androidx.room.Transaction
+ import androidx.room.Update
+ import kotlinx.coroutines.flow.Flow
+ import tv.own.owntv.core.catalog.withProviderCatalogMetadata
++import tv.own.owntv.core.content.CountedPagingSource
+ import tv.own.owntv.core.content.pagedInPlaylistOrder
+ import tv.own.owntv.core.database.entity.ContentHashProjection
+ import tv.own.owntv.core.database.entity.MovieEntity
+@@ -57,6 +58,12 @@ interface MovieDao {
+     )
+     suspend fun fillDetails(id: Long, plot: String?, year: Int?, rating: Double?, durationSecs: Int?, backdropUrl: String?, posterUrl: String?)
+ 
++    /** [fillDetails] for several films in one write, so an open list reloads once and not once per film. */
++    @Transaction
++    suspend fun fillDetailsOf(films: List<MovieEntity>) {
++        for (f in films) fillDetails(f.id, f.plot, f.year, f.rating, f.durationSecs, f.backdropUrl, f.posterUrl)
++    }
++
+     // --- Stable-key lookups (Backup & Restore resolution: content ids change on re-sync) ---
+     @Query("SELECT * FROM movies WHERE sourceId = :sourceId AND remoteId = :remoteId LIMIT 1")
+     suspend fun findByRemote(sourceId: Long, remoteId: String): MovieEntity?
+@@ -141,8 +148,15 @@ interface MovieDao {
+     @Query("SELECT * FROM movies WHERE categoryId = :categoryId ORDER BY nameKey ASC, name ASC")
+     fun pagingByCategoryAlpha(categoryId: Long): PagingSource<Int, MovieEntity>
+ 
+-    @Query("SELECT * FROM movies WHERE sourceId IN (:sourceIds) ORDER BY nameKey ASC, name ASC")
+-    fun pagingAll(sourceIds: List<Long>): PagingSource<Int, MovieEntity>
++    fun pagingAll(sourceIds: List<Long>): PagingSource<Int, MovieEntity> =
++        CountedPagingSource(changes(), { countAllOnce(sourceIds) }, { limit, offset -> pageOfAll(sourceIds, limit, offset) })
++
++    @Query(
++        "SELECT * FROM movies WHERE id IN " +
++            "(SELECT id FROM movies WHERE sourceId IN (:sourceIds) ORDER BY nameKey ASC, name ASC LIMIT :limit OFFSET :offset) " +
++            "ORDER BY nameKey ASC, name ASC",
++    )
++    suspend fun pageOfAll(sourceIds: List<Long>, limit: Int, offset: Int): List<MovieEntity>
+ 
+     /** Playlist by playlist in the order of [sourceIds], each in its provider's own order. */
+     fun pagingAllOriginal(sourceIds: List<Long>): PagingSource<Int, MovieEntity> =
+@@ -153,16 +167,30 @@ interface MovieDao {
+ 
+     // Highest provider rating first; unrated (NULL) sink to the bottom (SQLite sorts NULL last in DESC).
+     // Index-served by (sourceId, rating, name) / (categoryId, rating, name) — see MIGRATION_10_11.
+-    @Query("SELECT * FROM movies WHERE sourceId IN (:sourceIds) ORDER BY rating DESC, name ASC")
+-    fun pagingAllRating(sourceIds: List<Long>): PagingSource<Int, MovieEntity>
++    fun pagingAllRating(sourceIds: List<Long>): PagingSource<Int, MovieEntity> =
++        CountedPagingSource(changes(), { countAllOnce(sourceIds) }, { limit, offset -> pageOfAllRating(sourceIds, limit, offset) })
++
++    @Query(
++        "SELECT * FROM movies WHERE id IN " +
++            "(SELECT id FROM movies WHERE sourceId IN (:sourceIds) ORDER BY rating DESC, name ASC LIMIT :limit OFFSET :offset) " +
++            "ORDER BY rating DESC, name ASC",
++    )
++    suspend fun pageOfAllRating(sourceIds: List<Long>, limit: Int, offset: Int): List<MovieEntity>
+ 
+     @Query("SELECT * FROM movies WHERE categoryId = :categoryId ORDER BY rating DESC, name ASC")
+     fun pagingByCategoryRating(categoryId: Long): PagingSource<Int, MovieEntity>
+ 
+     // Date added / last modification (newest first). NULLs sort lowest in SQLite, so unknown
+     // dates land last and fall through to sortOrder DESC (reverse playlist order).
+-    @Query("SELECT * FROM movies WHERE sourceId IN (:sourceIds) ORDER BY addedAt DESC, sortOrder DESC, id DESC")
+-    fun pagingAllDateAdded(sourceIds: List<Long>): PagingSource<Int, MovieEntity>
++    fun pagingAllDateAdded(sourceIds: List<Long>): PagingSource<Int, MovieEntity> =
++        CountedPagingSource(changes(), { countAllOnce(sourceIds) }, { limit, offset -> pageOfAllDateAdded(sourceIds, limit, offset) })
++
++    @Query(
++        "SELECT * FROM movies WHERE id IN " +
++            "(SELECT id FROM movies WHERE sourceId IN (:sourceIds) ORDER BY addedAt DESC, sortOrder DESC, id DESC LIMIT :limit OFFSET :offset) " +
++            "ORDER BY addedAt DESC, sortOrder DESC, id DESC",
++    )
++    suspend fun pageOfAllDateAdded(sourceIds: List<Long>, limit: Int, offset: Int): List<MovieEntity>
+ 
+     @Query("SELECT * FROM movies WHERE categoryId = :categoryId ORDER BY addedAt DESC, sortOrder DESC, id DESC")
+     fun pagingByCategoryDateAdded(categoryId: Long): PagingSource<Int, MovieEntity>
+@@ -224,18 +252,29 @@ interface MovieDao {
+ 
+     /** [countByCategory] for every category of [sourceIds] at once — the counts beside each Movies category. */
+     @Query(
++        // Through the categories, not the rows' own sourceId: that column is in no index with categoryId, so
++        // asking for it read every row of the table (200,000 films: 400 ms on a PC, seconds on a TV box).
+         "SELECT categoryId, COUNT(*) AS itemCount FROM movies " +
+-            "WHERE sourceId IN (:sourceIds) AND categoryId IS NOT NULL GROUP BY categoryId",
++            "WHERE categoryId IN (SELECT id FROM categories WHERE sourceId IN (:sourceIds)) GROUP BY categoryId",
+     )
+     fun observeCountsByCategory(sourceIds: List<Long>): Flow<List<CategoryItemCount>>
+ 
++    @Query("SELECT COUNT(*) FROM movies WHERE sourceId IN (:sourceIds)")
++    suspend fun countAllOnce(sourceIds: List<Long>): Int
++
++    /** Never has a row: Room invalidates it when the table changes, which is all it is for (see [CountedPagingSource]). */
++    @Query("SELECT id, NULL AS position FROM movies WHERE 0")
++    fun changes(): PagingSource<Int, PlacedItem>
++
+     @Query("SELECT COUNT(*) FROM movies WHERE sourceId IN (:sourceIds)")
+     fun countAll(sourceIds: List<Long>): Flow<Int>
+ 
+     /** "All Movies" count with hidden categories excluded (matches the filtered ALL list). */
+     @Query(
+-        "SELECT COUNT(*) FROM movies WHERE sourceId IN (:sourceIds) " +
+-            "AND (categoryId IS NULL OR categoryId NOT IN (:excludedCategoryIds))",
++        // Everything minus the excluded categories: both halves are answered from an index alone.
++        "SELECT (SELECT COUNT(*) FROM movies WHERE sourceId IN (:sourceIds)) - " +
++            "(SELECT COUNT(*) FROM movies WHERE categoryId IN " +
++            "(SELECT id FROM categories WHERE id IN (:excludedCategoryIds) AND sourceId IN (:sourceIds)))",
+     )
+     fun countAllExcluding(sourceIds: List<Long>, excludedCategoryIds: List<Long>): Flow<Int>
+ 
+diff --git a/core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt b/core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt
+index a0ed4dc..ef7ffbb 100644
+--- a/core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt
++++ b/core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt
+@@ -9,6 +9,7 @@ import androidx.room.Transaction
+ import androidx.room.Update
+ import kotlinx.coroutines.flow.Flow
+ import tv.own.owntv.core.catalog.withProviderCatalogMetadata
++import tv.own.owntv.core.content.CountedPagingSource
+ import tv.own.owntv.core.content.pagedInPlaylistOrder
+ import tv.own.owntv.core.database.entity.ContentHashProjection
+ import tv.own.owntv.core.database.entity.EpisodeEntity
+@@ -146,8 +147,15 @@ interface SeriesDao {
+     @Query("SELECT * FROM series WHERE categoryId = :categoryId ORDER BY nameKey ASC, name ASC")
+     fun pagingByCategoryAlpha(categoryId: Long): PagingSource<Int, SeriesEntity>
+ 
+-    @Query("SELECT * FROM series WHERE sourceId IN (:sourceIds) ORDER BY nameKey ASC, name ASC")
+-    fun pagingAll(sourceIds: List<Long>): PagingSource<Int, SeriesEntity>
++    fun pagingAll(sourceIds: List<Long>): PagingSource<Int, SeriesEntity> =
++        CountedPagingSource(changes(), { countAllOnce(sourceIds) }, { limit, offset -> pageOfAll(sourceIds, limit, offset) })
++
++    @Query(
++        "SELECT * FROM series WHERE id IN " +
++            "(SELECT id FROM series WHERE sourceId IN (:sourceIds) ORDER BY nameKey ASC, name ASC LIMIT :limit OFFSET :offset) " +
++            "ORDER BY nameKey ASC, name ASC",
++    )
++    suspend fun pageOfAll(sourceIds: List<Long>, limit: Int, offset: Int): List<SeriesEntity>
+ 
+     /** Playlist by playlist in the order of [sourceIds], each in its provider's own order. */
+     fun pagingAllOriginal(sourceIds: List<Long>): PagingSource<Int, SeriesEntity> =
+@@ -158,16 +166,30 @@ interface SeriesDao {
+ 
+     // Highest provider rating first; unrated (NULL) sink to the bottom (SQLite sorts NULL last in DESC).
+     // Index-served by (sourceId, rating, name) / (categoryId, rating, name) — see MIGRATION_10_11.
+-    @Query("SELECT * FROM series WHERE sourceId IN (:sourceIds) ORDER BY rating DESC, name ASC")
+-    fun pagingAllRating(sourceIds: List<Long>): PagingSource<Int, SeriesEntity>
++    fun pagingAllRating(sourceIds: List<Long>): PagingSource<Int, SeriesEntity> =
++        CountedPagingSource(changes(), { countAllOnce(sourceIds) }, { limit, offset -> pageOfAllRating(sourceIds, limit, offset) })
++
++    @Query(
++        "SELECT * FROM series WHERE id IN " +
++            "(SELECT id FROM series WHERE sourceId IN (:sourceIds) ORDER BY rating DESC, name ASC LIMIT :limit OFFSET :offset) " +
++            "ORDER BY rating DESC, name ASC",
++    )
++    suspend fun pageOfAllRating(sourceIds: List<Long>, limit: Int, offset: Int): List<SeriesEntity>
+ 
+     @Query("SELECT * FROM series WHERE categoryId = :categoryId ORDER BY rating DESC, name ASC")
+     fun pagingByCategoryRating(categoryId: Long): PagingSource<Int, SeriesEntity>
+ 
+     // Date added / last modification (newest first). NULLs sort lowest in SQLite, so unknown
+     // dates land last and fall through to sortOrder DESC (reverse playlist order).
+-    @Query("SELECT * FROM series WHERE sourceId IN (:sourceIds) ORDER BY addedAt DESC, sortOrder DESC, id DESC")
+-    fun pagingAllDateAdded(sourceIds: List<Long>): PagingSource<Int, SeriesEntity>
++    fun pagingAllDateAdded(sourceIds: List<Long>): PagingSource<Int, SeriesEntity> =
++        CountedPagingSource(changes(), { countAllOnce(sourceIds) }, { limit, offset -> pageOfAllDateAdded(sourceIds, limit, offset) })
++
++    @Query(
++        "SELECT * FROM series WHERE id IN " +
++            "(SELECT id FROM series WHERE sourceId IN (:sourceIds) ORDER BY addedAt DESC, sortOrder DESC, id DESC LIMIT :limit OFFSET :offset) " +
++            "ORDER BY addedAt DESC, sortOrder DESC, id DESC",
++    )
++    suspend fun pageOfAllDateAdded(sourceIds: List<Long>, limit: Int, offset: Int): List<SeriesEntity>
+ 
+     @Query("SELECT * FROM series WHERE categoryId = :categoryId ORDER BY addedAt DESC, sortOrder DESC, id DESC")
+     fun pagingByCategoryDateAdded(categoryId: Long): PagingSource<Int, SeriesEntity>
+@@ -229,18 +251,29 @@ interface SeriesDao {
+ 
+     /** [countByCategory] for every category of [sourceIds] at once — the counts beside each Series category. */
+     @Query(
++        // Through the categories, not the rows' own sourceId: that column is in no index with categoryId, so
++        // asking for it read every row of the table (200,000 films: 400 ms on a PC, seconds on a TV box).
+         "SELECT categoryId, COUNT(*) AS itemCount FROM series " +
+-            "WHERE sourceId IN (:sourceIds) AND categoryId IS NOT NULL GROUP BY categoryId",
++            "WHERE categoryId IN (SELECT id FROM categories WHERE sourceId IN (:sourceIds)) GROUP BY categoryId",
+     )
+     fun observeCountsByCategory(sourceIds: List<Long>): Flow<List<CategoryItemCount>>
+ 
++    @Query("SELECT COUNT(*) FROM series WHERE sourceId IN (:sourceIds)")
++    suspend fun countAllOnce(sourceIds: List<Long>): Int
++
++    /** Never has a row: Room invalidates it when the table changes, which is all it is for (see [CountedPagingSource]). */
++    @Query("SELECT id, NULL AS position FROM series WHERE 0")
++    fun changes(): PagingSource<Int, PlacedItem>
++
+     @Query("SELECT COUNT(*) FROM series WHERE sourceId IN (:sourceIds)")
+     fun countAll(sourceIds: List<Long>): Flow<Int>
+ 
+     /** "All Series" count with hidden categories excluded (matches the filtered ALL list). */
+     @Query(
+-        "SELECT COUNT(*) FROM series WHERE sourceId IN (:sourceIds) " +
+-            "AND (categoryId IS NULL OR categoryId NOT IN (:excludedCategoryIds))",
++        // Everything minus the excluded categories: both halves are answered from an index alone.
++        "SELECT (SELECT COUNT(*) FROM series WHERE sourceId IN (:sourceIds)) - " +
++            "(SELECT COUNT(*) FROM series WHERE categoryId IN " +
++            "(SELECT id FROM categories WHERE id IN (:excludedCategoryIds) AND sourceId IN (:sourceIds)))",
+     )
+     fun countAllExcluding(sourceIds: List<Long>, excludedCategoryIds: List<Long>): Flow<Int>
+ 
+diff --git a/core/src/main/java/tv/own/owntv/core/metadata/ProviderMovieDetails.kt b/core/src/main/java/tv/own/owntv/core/metadata/ProviderMovieDetails.kt
+index 83f9a18..9f05b95 100644
+--- a/core/src/main/java/tv/own/owntv/core/metadata/ProviderMovieDetails.kt
++++ b/core/src/main/java/tv/own/owntv/core/metadata/ProviderMovieDetails.kt
+@@ -13,8 +13,9 @@ import tv.own.owntv.core.parser.XtreamClient
+  * A film's details straight from its Xtream panel, for the panels whose film list carries no plot.
+  *
+  * Asked once, when a film without a plot is opened, never for a whole list. What the panel gives
+- * fills only the fields the list left empty and is written to the film's row, so every screen has it
+- * from then on. A failed or empty answer is not asked again for a while; the page simply shows what
++ * fills only the fields the list left empty. It is kept here and written to the films' rows by [save],
++ * once the list is off screen: a write to the films table reloads the open list, and doing that for each
++ * film the cursor rested on made the posters jump and the list slow. A failed or empty answer is not asked again for a while; the page simply shows what
+  * the list had, as before.
+  */
+ class ProviderMovieDetails(
+@@ -26,13 +27,27 @@ class ProviderMovieDetails(
+     private val lock = Mutex()
+     private val asked = HashMap<Long, Long>()
+ 
++    /** Films completed but not written yet, by id. */
++    private val unsaved = java.util.concurrent.ConcurrentHashMap<Long, MovieEntity>()
++
++    /** [movie] with the details already fetched for it and not written yet, or [movie] itself. */
++    fun known(movie: MovieEntity): MovieEntity = unsaved[movie.id]?.let { movie.filledFrom(it) } ?: movie
++
++    /** Writes what [complete] collected, in one go. Call it when no film list is on screen. */
++    suspend fun save() {
++        val films = unsaved.values.toList()
++        if (films.isEmpty()) return
++        movies.fillDetailsOf(films)
++        films.forEach { unsaved.remove(it.id, it) }
++    }
++
+     /** [movie] with the panel's details in the fields its list left empty; [movie] itself when there is nothing to add. */
+     suspend fun complete(movie: MovieEntity): MovieEntity {
+         if (!movie.plot.isNullOrBlank()) return movie
+         val vodId = movie.remoteId ?: return movie
+         val source = sources.getById(movie.sourceId)?.takeIf { it.type == SourceType.XTREAM } ?: return movie
+         return lock.withLock {
+-            val current = movies.getById(movie.id) ?: return@withLock movie
++            val current = known(movies.getById(movie.id) ?: return@withLock movie)
+             if (!current.plot.isNullOrBlank()) return@withLock current
+             val now = System.currentTimeMillis()
+             if (asked[movie.id]?.let { now - it < ASK_AGAIN_MS } == true) return@withLock current
+@@ -46,8 +61,14 @@ class ProviderMovieDetails(
+                 android.util.Log.w(TAG, "get_vod_info failed for film ${movie.id}: ${e.javaClass.simpleName}")
+                 return@withLock current
+             }
+-            movies.fillDetails(current.id, info.plot, info.year, info.rating, info.durationSecs, info.backdropUrl, info.posterUrl)
+-            movies.getById(current.id) ?: current
++            val filled = current.filledFrom(
++                current.copy(
++                    plot = info.plot, year = info.year, rating = info.rating, durationSecs = info.durationSecs,
++                    backdropUrl = info.backdropUrl, posterUrl = info.posterUrl,
++                ),
++            )
++            if (filled != current) unsaved[filled.id] = filled
++            filled
+         }
+     }
+ 
+@@ -57,3 +78,13 @@ class ProviderMovieDetails(
+         const val ASK_AGAIN_MS = 30 * 60 * 1000L
+     }
+ }
++
++/** This film with the fields its list left empty taken from [other], as `MovieDao.fillDetails` does in the database. */
++internal fun MovieEntity.filledFrom(other: MovieEntity): MovieEntity = copy(
++    plot = if (plot.isNullOrEmpty()) other.plot else plot,
++    year = year ?: other.year,
++    rating = rating ?: other.rating,
++    durationSecs = durationSecs ?: other.durationSecs,
++    backdropUrl = if (backdropUrl.isNullOrEmpty()) other.backdropUrl else backdropUrl,
++    posterUrl = if (posterUrl.isNullOrEmpty()) other.posterUrl else posterUrl,
++)
+diff --git a/core/src/test/java/tv/own/owntv/core/content/CountedPagingSourceTest.kt b/core/src/test/java/tv/own/owntv/core/content/CountedPagingSourceTest.kt
+new file mode 100644
+index 0000000..6cbfcb8
+--- /dev/null
++++ b/core/src/test/java/tv/own/owntv/core/content/CountedPagingSourceTest.kt
+@@ -0,0 +1,43 @@
++package tv.own.owntv.core.content
++
++import androidx.paging.PagingSource
++import androidx.paging.PagingState
++import kotlinx.coroutines.test.runTest
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import tv.own.owntv.core.database.dao.PlacedItem
++
++class CountedPagingSourceTest {
++    private class Changes : PagingSource<Int, PlacedItem>() {
++        override fun getRefreshKey(state: PagingState<Int, PlacedItem>): Int? = null
++        override suspend fun load(params: LoadParams<Int>) = LoadResult.Page<Int, PlacedItem>(emptyList(), null, null)
++    }
++
++    private var counted = 0
++    private val changes = Changes()
++    private val source = CountedPagingSource(changes, { counted++; 1_000 }, { limit, offset -> (offset until offset + limit).toList() })
++
++    private suspend fun load(params: PagingSource.LoadParams<Int>) = source.load(params) as PagingSource.LoadResult.Page
++
++    @Test
++    fun `pages follow each other and the table is counted once`() = runTest {
++        val first = load(PagingSource.LoadParams.Refresh(null, 90, true))
++        assertEquals((0 until 90).toList(), first.data)
++        assertEquals(910, first.itemsAfter)
++        val second = load(PagingSource.LoadParams.Append(first.nextKey!!, 60, true))
++        assertEquals((90 until 150).toList(), second.data)
++        val back = load(PagingSource.LoadParams.Prepend(90, 60, true))
++        assertEquals((30 until 90).toList(), back.data)
++        assertEquals(1, counted)
++    }
++
++    @Test
++    fun `the last page is short and a change of the table ends the source`() = runTest {
++        val last = load(PagingSource.LoadParams.Append(980, 60, true))
++        assertEquals((980 until 1_000).toList(), last.data)
++        assertEquals(null, last.nextKey)
++        changes.invalidate()
++        assertTrue(source.invalid)
++    }
++}
+diff --git a/core/src/test/java/tv/own/owntv/core/metadata/ProviderMovieDetailsFillTest.kt b/core/src/test/java/tv/own/owntv/core/metadata/ProviderMovieDetailsFillTest.kt
+new file mode 100644
+index 0000000..efaa3e9
+--- /dev/null
++++ b/core/src/test/java/tv/own/owntv/core/metadata/ProviderMovieDetailsFillTest.kt
+@@ -0,0 +1,15 @@
++package tv.own.owntv.core.metadata
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++import tv.own.owntv.core.database.entity.MovieEntity
++
++class ProviderMovieDetailsFillTest {
++    @Test
++    fun `only the fields the list left empty are filled`() {
++        val listed = MovieEntity(id = 7, sourceId = 1, name = "Film", streamUrl = "u", plot = "", year = 2020, posterUrl = "own")
++        val panel = listed.copy(plot = "Story", year = 1999, rating = 7.5, posterUrl = "panel", backdropUrl = "wide")
++        val filled = listed.filledFrom(panel)
++        assertEquals(listed.copy(plot = "Story", rating = 7.5, backdropUrl = "wide"), filled)
++    }
++}
+diff --git a/tools/i18n/safe_literals.txt b/tools/i18n/safe_literals.txt
+index 3379a88..9b7256b 100644
+--- a/tools/i18n/safe_literals.txt
++++ b/tools/i18n/safe_literals.txt
+@@ -1236,11 +1236,12 @@
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/CategoryDao.kt	SELECT categories.* FROM categories
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/CategoryDao.kt	SELECT remoteId FROM categories WHERE sourceId = :sourceId AND mediaType = :type AND remoteId IS NOT NULL
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/CategoryDao.kt	WHERE categories.sourceId IN (:sourceIds) AND categories.mediaType = :type
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	(SELECT COUNT(*) FROM channels WHERE categoryId IN
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	(SELECT id FROM categories WHERE id IN (:excludedCategoryIds) AND sourceId IN (:sourceIds)))
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	) ORDER BY number ASC, name ASC LIMIT :limit
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	AND (:key = '' OR nameKey LIKE '%' || :key || '%')
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	AND (:key = '' OR nameKey LIKE '%' || :key || '%') ORDER BY number ASC, name ASC LIMIT :limit
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	AND (categoryId IS NULL OR categoryId NOT IN (:excluded))
+-1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	AND (categoryId IS NULL OR categoryId NOT IN (:excludedCategoryIds))
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	AND LOWER(TRIM(epgChannelId)) IN (
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	AND LOWER(TRIM(epgChannelId)) NOT IN (SELECT DISTINCT epgChannelId FROM epg_programmes)
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	AND c.id IN (SELECT rowid FROM channels_fts WHERE channels_fts MATCH :ftsQuery)
+@@ -1260,6 +1261,7 @@
+ 2	sql	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	ORDER BY c.nameKey ASC, c.name ASC LIMIT :limit
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	ORDER BY h.watchedAt DESC LIMIT :limit
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	ORDER BY number ASC, name ASC LIMIT :limit
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	SELECT (SELECT COUNT(*) FROM channels WHERE sourceId IN (:sourceIds)) -
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	SELECT * FROM channels WHERE catchup = 1
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	SELECT * FROM channels WHERE categoryId = :categoryId AND (sortOrder < :beforeSortOrder OR (sortOrder = :beforeSortOrder AND id < :beforeId)) ORDER BY sortOrder DESC, id DESC LIMIT :limit
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	SELECT * FROM channels WHERE categoryId = :categoryId AND (sortOrder > :afterSortOrder OR (sortOrder = :afterSortOrder AND id > :afterId)) ORDER BY sortOrder ASC, id ASC LIMIT :limit
+@@ -1290,7 +1292,7 @@
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	SELECT COALESCE(MAX(catchupDays), 0) FROM channels WHERE sourceId IN (:sourceIds) AND catchup = 1
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	SELECT COUNT(*) FROM channels WHERE categoryId = :categoryId
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	SELECT COUNT(*) FROM channels WHERE sourceId = :sourceId
+-2	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	SELECT COUNT(*) FROM channels WHERE sourceId IN (:sourceIds)
++1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	SELECT COUNT(*) FROM channels WHERE sourceId IN (:sourceIds)
+ 3	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	SELECT COUNT(*) FROM channels WHERE sourceId IN (:sourceIds) AND catchup = 1
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	SELECT COUNT(*) FROM favorites f INNER JOIN channels c ON c.id = f.itemId
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	SELECT COUNT(*) FROM favorites f INNER JOIN channels c ON c.id = f.itemId WHERE f.profileId = :profileId
+@@ -1323,6 +1325,7 @@
+ 2	sql	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	WHERE c.categoryId = :categoryId),
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	WHERE c.sourceId IN (:sourceIds)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	WHERE c.sourceId IN (:sourceIds) AND c.nameKey LIKE '%' || :key || '%'
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	WHERE categoryId IN (SELECT id FROM categories WHERE sourceId IN (:sourceIds)) GROUP BY categoryId
+ 2	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	WHERE f.profileId = :profileId AND c.sourceId IN (:sourceIds)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	WHERE f.profileId = :profileId AND c.sourceId IN (:sourceIds) AND c.nameKey LIKE '%' || :key || '%' ORDER BY f.addedAt DESC
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	WHERE f.profileId = :profileId AND f.mediaType = 'LIVE' AND c.sourceId IN (:sourceIds)
+@@ -1334,7 +1337,6 @@
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	WHERE h.profileId = :profileId AND h.mediaType = 'LIVE' AND c.sourceId IN (:sourceIds)
+ 2	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	WHERE h.profileId = :profileId ORDER BY h.watchedAt DESC LIMIT :limit
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	WHERE sourceId = :sourceId AND epgChannelId IS NOT NULL AND TRIM(epgChannelId) != ''
+-1	sql	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	WHERE sourceId IN (:sourceIds) AND categoryId IS NOT NULL GROUP BY categoryId
+ 2	sql	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	WITH base AS (SELECT c.id AS id, c.sortOrder AS so, c.name AS nm, c.nameKey AS nk, 0 AS mp, o.position AS pos
+ 2	sql	core/src/main/java/tv/own/owntv/core/database/dao/ChannelDao.kt	slots AS (SELECT id, pos - (ROW_NUMBER() OVER (ORDER BY pos, id) - 1) AS slot, 0 AS grp, pos AS tie FROM base WHERE pos IS NOT NULL
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/ContentOrderDao.kt	(:type = 'LIVE' AND itemId NOT IN (SELECT id FROM channels)) OR
+@@ -1595,8 +1597,12 @@
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MetadataDao.kt	SELECT * FROM metadata_cache WHERE key IN (:keys)
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MetadataDao.kt	SELECT * FROM metadata_match WHERE localKey = :localKey LIMIT 1
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MetadataDao.kt	SELECT * FROM metadata_match WHERE localKey IN (:keys)
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	(SELECT COUNT(*) FROM movies WHERE categoryId IN
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	(SELECT id FROM categories WHERE id IN (:excludedCategoryIds) AND sourceId IN (:sourceIds)))
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	(SELECT id FROM movies WHERE sourceId IN (:sourceIds) ORDER BY addedAt DESC, sortOrder DESC, id DESC LIMIT :limit OFFSET :offset)
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	(SELECT id FROM movies WHERE sourceId IN (:sourceIds) ORDER BY nameKey ASC, name ASC LIMIT :limit OFFSET :offset)
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	(SELECT id FROM movies WHERE sourceId IN (:sourceIds) ORDER BY rating DESC, name ASC LIMIT :limit OFFSET :offset)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	(SELECT rowid FROM movies_fts WHERE movies_fts MATCH :ftsQuery)
+-1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	AND (categoryId IS NULL OR categoryId NOT IN (:excludedCategoryIds))
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	AND f.mediaType = 'MOVIE' AND m.sourceId IN (:sourceIds) AND (m.categoryId IS NULL OR m.categoryId NOT IN (:excluded))
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	AND h.mediaType = 'MOVIE' AND m.sourceId IN (:sourceIds) AND (m.categoryId IS NULL OR m.categoryId NOT IN (:excluded))
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	AND id IN (SELECT rowid FROM movies_fts WHERE movies_fts MATCH :ftsQuery) ORDER BY nameKey ASC, name ASC LIMIT :limit
+@@ -1612,8 +1618,12 @@
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	LEFT JOIN watch_history h ON h.itemId = m.id AND h.mediaType = 'MOVIE' AND h.profileId = :profileId
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	ORDER BY (CASE WHEN o.position IS NULL THEN 1 ELSE 0 END), o.position, f.addedAt DESC
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	ORDER BY (CASE WHEN o.position IS NULL THEN 1 ELSE 0 END), o.position, f.addedAt DESC LIMIT :limit
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	ORDER BY addedAt DESC, sortOrder DESC, id DESC
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	ORDER BY nameKey ASC, name ASC
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	ORDER BY rating DESC, name ASC
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	ORDER BY sortOrder ASC, name ASC, id ASC
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	ORDER BY sortOrder ASC, name ASC, id ASC LIMIT :limit
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT (SELECT COUNT(*) FROM movies WHERE sourceId IN (:sourceIds)) -
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE categoryId = :categoryId AND nameKey LIKE '%' || :key || '%' ORDER BY addedAt DESC, sortOrder DESC, id DESC
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE categoryId = :categoryId AND nameKey LIKE '%' || :key || '%' ORDER BY sortOrder ASC, name ASC
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE categoryId = :categoryId ORDER BY addedAt DESC, sortOrder DESC, id DESC
+@@ -1621,6 +1631,7 @@
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE categoryId = :categoryId ORDER BY rating DESC, name ASC
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE categoryId = :categoryId ORDER BY sortOrder ASC, name ASC
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE id = :id
++3	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE id IN
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE id IN (:ids)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE sourceId = :sourceId AND nameKey = :key AND name = :name LIMIT 1
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE sourceId = :sourceId AND remoteId = :remoteId LIMIT 1
+@@ -1630,9 +1641,6 @@
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE sourceId IN (:sourceIds) AND nameKey LIKE '%' || :key || '%' ORDER BY addedAt DESC, sortOrder DESC, id DESC
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE sourceId IN (:sourceIds) AND nameKey LIKE '%' || :key || '%' ORDER BY nameKey ASC, name ASC
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE sourceId IN (:sourceIds) AND nameKey LIKE '%' || :key || '%' ORDER BY nameKey ASC, name ASC LIMIT :limit
+-1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE sourceId IN (:sourceIds) ORDER BY addedAt DESC, sortOrder DESC, id DESC
+-1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE sourceId IN (:sourceIds) ORDER BY nameKey ASC, name ASC
+-1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE sourceId IN (:sourceIds) ORDER BY rating DESC, name ASC
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT * FROM movies WHERE sourceId IN (:sourceIds) ORDER BY sourceId ASC, sortOrder ASC, name ASC
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT COUNT(*) FROM favorites f INNER JOIN movies m ON m.id = f.itemId
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT COUNT(*) FROM favorites f INNER JOIN movies m ON m.id = f.itemId WHERE f.profileId = :profileId
+@@ -1644,6 +1652,7 @@
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT COUNT(*) FROM watch_history h INNER JOIN movies m ON m.id = h.itemId WHERE h.profileId = :profileId
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT categoryId, COUNT(*) AS itemCount FROM movies
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT categoryId, COUNT(*) AS itemCount FROM movies WHERE sourceId = :sourceId AND categoryId IS NOT NULL GROUP BY categoryId
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT id, NULL AS position FROM movies WHERE 0
+ 2	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT id, sourceId, categoryId, name, year, remoteId, sortOrder, canonicalTitle,
+ 7	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT m.* FROM movies m
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT m.* FROM movies m INNER JOIN favorites f ON f.itemId = m.id AND f.mediaType = 'MOVIE'
+@@ -1659,6 +1668,7 @@
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	UPDATE movies SET sortOrder = :sortOrder WHERE id = :id
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	UPDATE movies SET sortOrder = sortOrder + :delta WHERE sourceId = :sourceId AND sortOrder BETWEEN :fromSortOrder AND :toSortOrder
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	UPDATE movies SET sortOrder = sortOrder - :parked WHERE sourceId = :sourceId AND sortOrder >= :parked / 2
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	WHERE categoryId IN (SELECT id FROM categories WHERE sourceId IN (:sourceIds)) GROUP BY categoryId
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	WHERE f.profileId = :profileId AND f.mediaType = 'MOVIE' AND m.sourceId IN (:sourceIds)
+ 2	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	WHERE f.profileId = :profileId AND m.sourceId IN (:sourceIds)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	WHERE f.profileId = :profileId AND m.sourceId IN (:sourceIds) AND m.nameKey LIKE '%' || :key || '%' ORDER BY f.addedAt DESC
+@@ -1673,7 +1683,6 @@
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	WHERE m.sourceId IN (:sourceIds) AND h.itemId IS NULL ORDER BY f.addedAt DESC LIMIT :limit
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	WHERE sourceId = :sourceId AND id IN
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	WHERE sourceId = :sourceId AND titleSignature IN (:titleSignatures)
+-1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	WHERE sourceId IN (:sourceIds) AND categoryId IS NOT NULL GROUP BY categoryId
+ 2	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	WITH base AS (SELECT m.id AS id, m.sortOrder AS so, m.name AS nm, m.nameKey AS nk, 0 AS mp, o.position AS pos
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	backdropUrl = CASE WHEN backdropUrl IS NULL OR backdropUrl = '' THEN :backdropUrl ELSE backdropUrl END,
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	durationSecs = COALESCE(durationSecs, :durationSecs),
+@@ -1788,8 +1797,12 @@
+ 2	sql	core/src/main/java/tv/own/owntv/core/database/dao/ReminderDao.kt	SELECT * FROM programme_reminders ORDER BY startMs ASC
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/ReminderDao.kt	SELECT * FROM programme_reminders WHERE id = :id
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/ReminderDao.kt	SELECT * FROM programme_reminders WHERE profileId = :profileId ORDER BY startMs ASC
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	(SELECT COUNT(*) FROM series WHERE categoryId IN
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	(SELECT id FROM categories WHERE id IN (:excludedCategoryIds) AND sourceId IN (:sourceIds)))
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	(SELECT id FROM series WHERE sourceId IN (:sourceIds) ORDER BY addedAt DESC, sortOrder DESC, id DESC LIMIT :limit OFFSET :offset)
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	(SELECT id FROM series WHERE sourceId IN (:sourceIds) ORDER BY nameKey ASC, name ASC LIMIT :limit OFFSET :offset)
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	(SELECT id FROM series WHERE sourceId IN (:sourceIds) ORDER BY rating DESC, name ASC LIMIT :limit OFFSET :offset)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	(SELECT rowid FROM series_fts WHERE series_fts MATCH :ftsQuery)
+-1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	AND (categoryId IS NULL OR categoryId NOT IN (:excludedCategoryIds))
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	AND f.mediaType = 'SERIES' AND s.sourceId IN (:sourceIds) AND (s.categoryId IS NULL OR s.categoryId NOT IN (:excluded))
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	AND h.mediaType = 'SERIES' AND s.sourceId IN (:sourceIds) AND (s.categoryId IS NULL OR s.categoryId NOT IN (:excluded))
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	AND id IN (SELECT rowid FROM series_fts WHERE series_fts MATCH :ftsQuery) ORDER BY nameKey ASC, name ASC LIMIT :limit
+@@ -1808,8 +1821,12 @@
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	LEFT JOIN watch_history h ON h.itemId = s.id AND h.mediaType = 'SERIES' AND h.profileId = :profileId
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	ORDER BY (CASE WHEN o.position IS NULL THEN 1 ELSE 0 END), o.position, f.addedAt DESC
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	ORDER BY (CASE WHEN o.position IS NULL THEN 1 ELSE 0 END), o.position, f.addedAt DESC LIMIT :limit
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	ORDER BY addedAt DESC, sortOrder DESC, id DESC
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	ORDER BY nameKey ASC, name ASC
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	ORDER BY rating DESC, name ASC
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	ORDER BY sortOrder ASC, name ASC, id ASC
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	ORDER BY sortOrder ASC, name ASC, id ASC LIMIT :limit
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT (SELECT COUNT(*) FROM series WHERE sourceId IN (:sourceIds)) -
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM episodes WHERE id = :id
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM episodes WHERE seriesId = :seriesId AND remoteId = :remoteId LIMIT 1
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM episodes WHERE seriesId = :seriesId AND seasonNumber = :season AND episodeNumber = :episode LIMIT 1
+@@ -1822,6 +1839,7 @@
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM series WHERE categoryId = :categoryId ORDER BY rating DESC, name ASC
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM series WHERE categoryId = :categoryId ORDER BY sortOrder ASC, name ASC
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM series WHERE id = :id
++3	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM series WHERE id IN
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM series WHERE id IN (:ids)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM series WHERE sourceId = :sourceId AND nameKey = :key AND name = :name LIMIT 1
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM series WHERE sourceId = :sourceId AND remoteId = :remoteId LIMIT 1
+@@ -1830,9 +1848,6 @@
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM series WHERE sourceId IN (:sourceIds) AND nameKey LIKE '%' || :key || '%' ORDER BY addedAt DESC, sortOrder DESC, id DESC
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM series WHERE sourceId IN (:sourceIds) AND nameKey LIKE '%' || :key || '%' ORDER BY nameKey ASC, name ASC
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM series WHERE sourceId IN (:sourceIds) AND nameKey LIKE '%' || :key || '%' ORDER BY nameKey ASC, name ASC LIMIT :limit
+-1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM series WHERE sourceId IN (:sourceIds) ORDER BY addedAt DESC, sortOrder DESC, id DESC
+-1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM series WHERE sourceId IN (:sourceIds) ORDER BY nameKey ASC, name ASC
+-1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM series WHERE sourceId IN (:sourceIds) ORDER BY rating DESC, name ASC
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT * FROM series WHERE sourceId IN (:sourceIds) ORDER BY sourceId ASC, sortOrder ASC, name ASC
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT COUNT(*) FROM episodes WHERE seriesId = :seriesId
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT COUNT(*) FROM favorites f INNER JOIN series s ON s.id = f.itemId
+@@ -1848,6 +1863,7 @@
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT categoryId, COUNT(*) AS itemCount FROM series WHERE sourceId = :sourceId AND categoryId IS NOT NULL GROUP BY categoryId
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT e.* FROM episodes e JOIN series s ON s.id = e.seriesId WHERE s.sourceId = :sourceId AND e.remoteId = :remoteId LIMIT 1
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT e.* FROM episodes e JOIN series s ON s.id = e.seriesId WHERE s.sourceId = :sourceId AND e.remoteId IN (:remoteIds)
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT id, NULL AS position FROM series WHERE 0
+ 2	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT id, sourceId, categoryId, name, year, remoteId, sortOrder, canonicalTitle,
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT remoteId FROM series WHERE sourceId = :sourceId AND categoryId = :categoryId AND remoteId IS NOT NULL
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT remoteId FROM series WHERE sourceId = :sourceId AND categoryId IN (:categoryIds) AND remoteId IS NOT NULL
+@@ -1865,6 +1881,7 @@
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	UPDATE series SET sortOrder = :sortOrder WHERE id = :id
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	UPDATE series SET sortOrder = sortOrder + :delta WHERE sourceId = :sourceId AND sortOrder BETWEEN :fromSortOrder AND :toSortOrder
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	UPDATE series SET sortOrder = sortOrder - :parked WHERE sourceId = :sourceId AND sortOrder >= :parked / 2
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	WHERE categoryId IN (SELECT id FROM categories WHERE sourceId IN (:sourceIds)) GROUP BY categoryId
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	WHERE f.profileId = :profileId AND f.mediaType = 'SERIES' AND s.sourceId IN (:sourceIds)
+ 2	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	WHERE f.profileId = :profileId AND s.sourceId IN (:sourceIds)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	WHERE f.profileId = :profileId AND s.sourceId IN (:sourceIds) AND s.nameKey LIKE '%' || :key || '%' ORDER BY f.addedAt DESC
+@@ -1878,7 +1895,6 @@
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	WHERE seriesId IN (:seriesIds) AND seasonNumber > 0 GROUP BY seriesId
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	WHERE sourceId = :sourceId AND id IN
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	WHERE sourceId = :sourceId AND titleSignature IN (:titleSignatures)
+-1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	WHERE sourceId IN (:sourceIds) AND categoryId IS NOT NULL GROUP BY categoryId
+ 2	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	WITH base AS (SELECT s.id AS id, s.sortOrder AS so, s.name AS nm, s.nameKey AS nk, 0 AS mp, o.position AS pos
+ 2	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	slots AS (SELECT id, pos - (ROW_NUMBER() OVER (ORDER BY pos, id) - 1) AS slot, 0 AS grp, pos AS tie FROM base WHERE pos IS NOT NULL
+ 2	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	titleSignature, parsedYear, providerLanguage, qualityRank, advertisedCapabilities FROM series

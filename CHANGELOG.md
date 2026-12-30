@@ -8,6 +8,16 @@
 > issues and pull requests) and **Thanks:** (community contributors), each left out when empty. The
 > detail is in the commit itself. Sections before v5.2.2 keep their old form.
 
+## v6.0.4 — unreleased
+
+### ✨ New features
+- **Posters load more at a time, in the size they are shown at, and the next rows ahead of time**
+- **Movies and Series open and count faster with a very large library**
+- **The TV Guide opens faster on a group, and reads the next channels ahead**
+
+### 🐛 Fixes
+- **Resting on a film no longer reloads the whole list**
+
 ## v6.0.3 — 2026-12-30
 
 ### ✨ New features

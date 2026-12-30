@@ -304,6 +304,9 @@ fun MoviesScreen(
                 .filter { it.posterUrl.isNullOrBlank() }
         }.distinctUntilChanged().collect { vm.onPosterlessVisible(it) }
     }
+    tv.own.owntv.ui.components.PreloadPosters(effectiveGridState, effectiveListState, usesList, movies.itemCount) { i ->
+        if (i < movies.itemCount) movies.peek(i)?.let { it.posterUrl?.takeIf { u -> u.isNotBlank() } ?: cachedPosters[it.id] } else null
+    }
     // Returning from the player: scroll to and focus the movie you just played (waits for the grid to load).
     LaunchedEffect(restoreFocus, movies.itemCount) {
         if (!restoreFocus || movies.itemCount == 0) return@LaunchedEffect

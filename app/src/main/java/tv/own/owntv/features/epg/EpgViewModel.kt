@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -387,6 +388,9 @@ class EpgViewModel(
         archiveGuide.forgetPending()
     }
 
+    /** Each channel's place in the list it was made for; looked up for every row that comes into view. */
+    private var rowPlaces: Pair<List<ChannelEntity>, Map<Long, Int>> = emptyList<ChannelEntity>() to emptyMap()
+
     /** The row prefetch in flight. One at a time — see [prefetchAfter]. */
     private var prefetchJob: kotlinx.coroutines.Job? = null
 
@@ -422,7 +426,10 @@ class EpgViewModel(
         val s = _state.value
         val shift = shiftFor(channel)
         val key = cacheKey(channel, shift)
-        cachedRow(key)?.let { return it }
+        cachedRow(key)?.let {
+            prefetchAfter(channel)
+            return it
+        }
         // The read itself — window, shift and all — is core's; only what to keep is this screen's.
         val list = guideReader.row(channel, custom.value, epgOffset.value, s.windowStart, s.windowEnd)
         // An empty answer is not kept: while many rows load at once the provider fallback can still be
@@ -443,10 +450,11 @@ class EpgViewModel(
      */
     private fun prefetchAfter(channel: ChannelEntity) {
         val channels = _state.value.channels
-        val from = channels.indexOfFirst { it.id == channel.id }
-        if (from < 0) return
+        val places = rowPlaces.takeIf { it.first === channels }
+            ?: (channels to channels.withIndex().associate { (i, ch) -> ch.id to i }).also { rowPlaces = it }
+        val from = places.second[channel.id] ?: return
         val next = channels.subList((from + 1).coerceAtMost(channels.size), (from + 1 + PREFETCH_AHEAD).coerceAtMost(channels.size))
-        if (next.isEmpty()) return
+        if (next.all { cachedRow(cacheKey(it, shiftFor(it))) != null }) return
         prefetchJob?.cancel()
         prefetchJob = viewModelScope.launch {
             val s = _state.value
@@ -990,8 +998,8 @@ class EpgViewModel(
         val cust = customize.observeVisible(pid, MediaType.LIVE).first()
         val q = _query.value.trim()
         val showEmptyRows = settings.guideShowEmpty.first()
-        val rawChannels = if (showEmptyRows) channelDao.channelsForGuide(playlistIds, nameKeyOf(q), MAX_CHANNELS)
-            else channelDao.channelsWithGuide(ids, nameKeyOf(q), MAX_CHANNELS)
+        // Counted while the channels are read: on a big guide it takes as long as everything else here.
+        val storedCount = viewModelScope.async { epgDao.countForSources(ids) }
         val favoriteIds = favoriteDao.observeFavoriteIds(pid, MediaType.LIVE).first().toSet()
         val sortGuideMode = settings.sortGuide.first()
         // Hidden categories keep their channels out of the guide too (parity with Live TV), and a
@@ -1022,7 +1030,7 @@ class EpgViewModel(
         // the playlist's order or plain A–Z.
         val alphaSort = sortGuideMode == SettingsRepository.GuideSort.ALPHA
         val liveTvSort = alphaSort || sortGuideMode == SettingsRepository.GuideSort.PROVIDER || sortGuideMode == SettingsRepository.GuideSort.LIVE_TV
-        val liveOrder: Map<Long, Int>? = if (!liveTvSort) null else when (filter) {
+        val ownList: List<ChannelEntity>? = when (filter) {
             is tv.own.owntv.core.live.LiveKey.Folder -> folderKey?.let { channelDao.snapshotByCategoryManual(filter.id, pid, it, alphaSort, MAX_CHANNELS) }
             is tv.own.owntv.core.live.LiveKey.Custom -> customCategoryDao.listChannels(
                 pid, filter.id, playlistIds, cust.foldersOf(filter.id),
@@ -1030,8 +1038,20 @@ class EpgViewModel(
             )
             tv.own.owntv.core.live.LiveKey.Favorites ->
                 channelDao.snapshotFavoritesManual(pid, tv.own.owntv.core.database.entity.ContentOrderEntity.FAV_CONTEXT, playlistIds, MAX_CHANNELS)
+            // Only which channels these are: their order is not a Live TV list's, so it is not in liveOrder.
+            tv.own.owntv.core.live.LiveKey.History ->
+                memberIds.orEmpty().chunked(QUERY_CHUNK).flatMap { customCategoryDao.channelsByIds(it) }
             else -> null
-        }?.withIndex()?.associate { (i, ch) -> ch.id to i }
+        }?.filter { it.sourceId in playlistIds }
+        val liveOrder: Map<Long, Int>? = ownList?.takeIf { liveTvSort && filter != tv.own.owntv.core.live.LiveKey.History }?.withIndex()?.associate { (i, ch) -> ch.id to i }
+        // A category reads its own channels only. Reading every channel with a guide and leaving out the others
+        // afterwards took seconds on a big playlist, and lost what lay past the first MAX_CHANNELS.
+        val named = ownList?.let { list -> if (q.isBlank()) list else nameKeyOf(q).let { key -> list.filter { key in it.nameKey } } }
+        val rawChannels = when {
+            named != null -> if (showEmptyRows) named else withGuide(named)
+            showEmptyRows -> channelDao.channelsForGuide(playlistIds, nameKeyOf(q), MAX_CHANNELS)
+            else -> channelDao.channelsWithGuide(ids, nameKeyOf(q), MAX_CHANNELS)
+        }
         // Heavy work — filter hidden, apply renames + manual EPG matches, sort, category-filter — runs off
         // the main thread (#3/#5) so a 50k-channel playlist never freezes the UI building the guide list.
         suspend fun rowsFrom(raw: List<ChannelEntity>) = withContext(Dispatchers.Default) {
@@ -1068,9 +1088,9 @@ class EpgViewModel(
         // to watch, and no channel to switch to the right guide.
         val channels = rowsFrom(rawChannels).ifEmpty {
             if (showEmptyRows || q.isNotBlank() || epgIds.isEmpty() || filter == null || filter == tv.own.owntv.core.live.LiveKey.All) emptyList()
-            else rowsFrom(channelDao.channelsForGuide(playlistIds, nameKeyOf(q), MAX_CHANNELS))
+            else rowsFrom(named ?: channelDao.channelsForGuide(playlistIds, nameKeyOf(q), MAX_CHANNELS))
         }
-        val stored = epgDao.countForSources(ids)
+        val stored = storedCount.await()
 
         // Per-row programmes are loaded in ONE batched query and grouped into rowCache here, instead of
         // each row firing its own programmesForChannel (an N+1 query storm on cold open). Only re-batch
@@ -1131,6 +1151,14 @@ class EpgViewModel(
         // A second background pass used to merge the older catch-up history in afterwards, because
         // the blocking pass could not afford the whole lookback. Both are gone: a row is read for
         // the full window in one query, so the history is simply there when the row is drawn.
+    }
+
+    /** Those of [channels] whose own guide id has programmes stored. */
+    private suspend fun withGuide(channels: List<ChannelEntity>): List<ChannelEntity> {
+        fun idOf(ch: ChannelEntity) = ch.epgChannelId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val stored = channels.mapNotNullTo(LinkedHashSet(), ::idOf).chunked(QUERY_CHUNK)
+            .flatMapTo(HashSet()) { epgDao.epgIdsWithProgrammes(it) }
+        return channels.filter { ch -> idOf(ch)?.let { it in stored } == true }
     }
 
     /** Apply per-channel manual EPG overrides to the auto-matched guide list. */

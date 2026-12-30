@@ -35,6 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.android.ext.koin.androidContext
+import org.koin.androidx.compose.koinViewModel
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
@@ -50,18 +51,23 @@ import tv.own.owntv.core.database.entity.EpgProgrammeEntity
 import tv.own.owntv.core.database.entity.ProfileEntity
 import tv.own.owntv.core.database.entity.ProfileSourceCrossRef
 import tv.own.owntv.core.database.entity.SourceEntity
+import tv.own.owntv.core.database.entity.WatchHistoryEntity
 import tv.own.owntv.core.di.coreModule
 import tv.own.owntv.core.di.dataModule
 import tv.own.owntv.core.di.databaseModule
 import tv.own.owntv.core.epg.EpgSourceStore
 import tv.own.owntv.core.model.MediaType
 import tv.own.owntv.core.model.SourceType
+import tv.own.owntv.core.nav.MainSection
 import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.core.theme.AccentColor
 import tv.own.owntv.core.theme.ThemeMode
 import tv.own.owntv.di.appModule
 import tv.own.owntv.di.playerModule
 import tv.own.owntv.features.epg.EpgScreen
+import tv.own.owntv.features.home.HomeScreen
+import tv.own.owntv.features.home.HomeViewModel
+import tv.own.owntv.features.home.homeTileSections
 import tv.own.owntv.features.shell.components.LooksPopup
 import tv.own.owntv.features.shell.components.TopMenuReserve
 import tv.own.owntv.ui.stage.stageBackground
@@ -79,6 +85,7 @@ import java.time.Duration
 @Config(sdk = [36], application = Application::class, qualifiers = "w1920dp-h1080dp-land-mdpi")
 open class LooksTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val names = listOf("City One", "City Two", "Metro Life", "Cinema Nord", "Cinema Classic", "Sport Arena", "Sport Plus", "Kids Planet", "Discover Wild", "World History", "Music Box", "News Now")
     private lateinit var db: OwnTVDatabase
     protected lateinit var settings: SettingsRepository
     protected val switcher get() = LookSwitcher(settings)
@@ -95,7 +102,6 @@ open class LooksTest {
         }
         settings = GlobalContext.get().get()
         LookOptions.load(app)
-        val names = listOf("City One", "City Two", "Metro Life", "Cinema Nord", "Cinema Classic", "Sport Arena", "Sport Plus", "Kids Planet", "Discover Wild", "World History", "Music Box", "News Now")
         val titles = listOf("The Harbour Mystery", "Kitchen Duel", "Attic Treasures", "Copper Sky", "A Train to Verona", "Evening Match", "Snooker Masters")
         val hour = 3_600_000L
         val start = System.currentTimeMillis() / hour * hour - 3 * hour
@@ -232,5 +238,51 @@ open class LooksTest {
         press(Key.DirectionCenter); pass(1500)
         assertTrue(shows("City Two"))
         assertTrue(!shows("Metro Life"))
+    }
+
+    protected var opened: String? = null
+
+    @Composable protected fun Home() = HomeScreen(
+        vm = koinViewModel<HomeViewModel>().also { it.refresh(1) }, movieVm = koinViewModel(), seriesVm = koinViewModel(),
+        onPlayMovie = { _, _ -> }, onPlayEpisode = { _, _, _ -> }, onPlayChannel = { id, _ -> opened = "channel $id" }, onActivateTrending = { _, _ -> },
+        onOpenMovie = {}, onOpenSeries = {}, onOpenTrendingSearch = {}, onChildFocused = {}, firstRowFocusRequester = first,
+        tiles = if (LookOptions.look?.homeTiles == true) homeTileSections(setOf(MainSection.LIVE_TV, MainSection.MOVIES, MainSection.SERIES, MainSection.EPG)) else emptyList(),
+        onOpenSection = { opened = it.name }, modifier = Modifier.fillMaxSize(),
+    )
+    private val first = androidx.compose.ui.focus.FocusRequester()
+
+    protected fun showHome(watched: Boolean = true) {
+        runBlocking {
+            switcher.apply(Looks.BigTiles)
+            if (watched) (1L..8L).forEach { db.historyDao().record(WatchHistoryEntity(profileId = 1, mediaType = MediaType.LIVE, itemId = it, watchedAt = 1_000_000 + it)) }
+        }
+        show { Home() }
+        pass(1500)
+        rule.runOnUiThread { first.requestFocus() }
+        pass(400)
+    }
+
+    @Test fun `Big Tiles - the large buttons open their section, and the rows of Home follow below`() {
+        showHome()
+        assertTrue(focused(), focused().contains("Live TV"))
+        press(Key.DirectionRight)
+        assertTrue(focused(), focused().contains("Movies"))
+        press(Key.DirectionCenter)
+        assertEquals("MOVIES", opened)
+        press(Key.DirectionRight); press(Key.DirectionCenter)
+        assertEquals("SERIES", opened)
+        press(Key.DirectionDown); press(Key.DirectionDown); pass(500)
+        assertTrue(focused(), names.any { it in focused() })
+        press(Key.DirectionCenter)
+        assertTrue("$opened", opened!!.startsWith("channel"))
+        press(Key.DirectionUp); press(Key.DirectionUp); pass(500)
+        assertTrue(focused(), listOf("Live TV", "Movies", "Series").any { it in focused() })
+    }
+
+    @Test fun `Big Tiles - the buttons show and work with nothing watched yet`() {
+        showHome(watched = false)
+        assertTrue(focused(), focused().contains("Live TV"))
+        press(Key.DirectionCenter)
+        assertEquals("LIVE_TV", opened)
     }
 }

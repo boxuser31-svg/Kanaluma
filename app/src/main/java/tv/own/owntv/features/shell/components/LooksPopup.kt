@@ -153,6 +153,11 @@ private fun DrawScope.drawLook(look: Look) {
     val wide = 154f - left
     val guide = look.guide
     when {
+        look.homeTiles -> {
+            listOf(0xFFB8431C to 0f, 0xFF1F6F8B to 57f, 0xFF6A3FB5 to 98f).forEach { (colour, at) -> box(left + at, 10f, if (at == 0f) 53f else 37f, 32f, Color(colour), 4f) }
+            repeat(4) { box(left + it * 34.5f, 46f, 31.5f, 9f, soft) }
+            repeat(9) { box(left + it * wide / 9f, 62f, wide / 9f - 3f, 22f, soft) }
+        }
         look.live == LiveLayout.SEPARATE -> {
             box(left, 8f, 26f, 76f, soft)
             repeat(8) { box(left + 3f, 12f + it * 8f, 18f, 2f, if (it == 1) accent else palette.muted, 1f) }

@@ -68,6 +68,8 @@ data class Look(
     /** Shadows and glows, which cost the box the most to draw. */
     val shadows: Boolean = false,
     val guide: GuideLook? = null,
+    /** Large buttons for the sections at the top of Home. */
+    val homeTiles: Boolean = false,
 ) {
     val light: Boolean get() = palette?.isLight == true
     val accentHex: String get() = hex(accent)
@@ -113,6 +115,12 @@ object Looks {
         surfaces = surfaces(0x0B1020, 0x080C18, 0x141D36, 0x1A2542, 0x22304F, 0x2B3A62),
         guide = GuideLook(cell = c(0x1A2542), now = c(0x28375F), focus = c(0x7DF0C8), focusInk = c(0x04251B), groups = true),
     )
+    val BigTiles = Look(
+        "big_tiles", R.string.looks_big_tiles, R.string.looks_big_tiles_line,
+        accent = 0xFF8A5C, onAccent = 0x2A0D00, focusRing = 0xFFFFFF, homeTiles = true,
+        palette = dark(page = 0x1C1440, panel = 0x2A2057, text = 0xFFFFFF, muted = 0xD0C8EE, dim = 0xA79DCF),
+        surfaces = surfaces(0x1C1440, 0x150F33, 0x2A2057, 0x322765, 0x3C3078, 0x483B8C),
+    )
     val ClassicList = Look(
         "classic_list", R.string.looks_classic_list, R.string.looks_classic_list_line,
         accent = 0x35B8D6, onAccent = 0x06191E, corners = 0.2f, live = LiveLayout.SEPARATE, vod = VodLayout.SEPARATE,
@@ -157,7 +165,7 @@ object Looks {
     )
 
     /** In the order the Looks pop-up shows them. */
-    val all = listOf(Kanaluma, SlateGrid, Aurora, ClassicList, ClassicGuide, Midnight, RetroText, Daylight)
+    val all = listOf(Kanaluma, SlateGrid, Aurora, BigTiles, ClassicList, ClassicGuide, Midnight, RetroText, Daylight)
 
     fun byId(id: String?): Look? = all.firstOrNull { it.id == id }
 }

@@ -1,0 +1,415 @@
+diff --git a/core/src/main/java/tv/own/owntv/core/database/dao/CustomCategoryDao.kt b/core/src/main/java/tv/own/owntv/core/database/dao/CustomCategoryDao.kt
+index 16be91a..083a016 100644
+--- a/core/src/main/java/tv/own/owntv/core/database/dao/CustomCategoryDao.kt
++++ b/core/src/main/java/tv/own/owntv/core/database/dao/CustomCategoryDao.kt
+@@ -390,6 +390,9 @@ interface CustomCategoryDao {
+ /** One item of a list and the position the user moved it to, if any. */
+ data class PlacedItem(val id: Long, val position: Int?)
+ 
++/** A film or show and when its playlist added it, without the rest of the row. */
++data class AddedItem(val id: Long, val categoryId: Long?, val addedAt: Long?, val sortOrder: Int)
++
+ // The playlist-order query names only columns of the (categoryId, sortOrder, name) index, so a large folder
+ // is read from that index alone. The other one also sorts and searches by name, rating or date. Manual
+ // positions are looked up row by row only where the category has any.
+diff --git a/core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt b/core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt
+index 3bea662..9fecfa3 100644
+--- a/core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt
++++ b/core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt
+@@ -44,6 +44,21 @@ interface MovieDao {
+     @Query("SELECT * FROM movies WHERE id = :id")
+     suspend fun getById(id: Long): MovieEntity?
+ 
++    /** Each folder's newest title: one step into the (categoryId, addedAt, sortOrder) index per folder. */
++    @Query(
++        "SELECT t.id, t.categoryId, t.addedAt, t.sortOrder FROM categories c JOIN movies t ON t.id = " +
++            "(SELECT id FROM movies WHERE categoryId = c.id ORDER BY addedAt DESC, sortOrder DESC, id DESC LIMIT 1) " +
++            "WHERE c.id IN (:categoryIds)",
++    )
++    suspend fun newestPerCategory(categoryIds: List<Long>): List<AddedItem>
++
++    /** One folder's newest titles, read from that index alone. */
++    @Query(
++        "SELECT id, categoryId, addedAt, sortOrder FROM movies WHERE categoryId = :categoryId " +
++            "ORDER BY addedAt DESC, sortOrder DESC, id DESC LIMIT :limit",
++    )
++    suspend fun newestInCategory(categoryId: Long, limit: Int): List<AddedItem>
++
+     @Query("SELECT * FROM movies WHERE id IN (:ids)")
+     suspend fun getByIds(ids: List<Long>): List<MovieEntity>
+ 
+diff --git a/core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt b/core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt
+index ef7ffbb..fdfd1a8 100644
+--- a/core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt
++++ b/core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt
+@@ -56,6 +56,21 @@ interface SeriesDao {
+     @Query("SELECT * FROM series WHERE id = :id")
+     suspend fun getSeriesById(id: Long): SeriesEntity?
+ 
++    /** Each folder's newest title: one step into the (categoryId, addedAt, sortOrder) index per folder. */
++    @Query(
++        "SELECT t.id, t.categoryId, t.addedAt, t.sortOrder FROM categories c JOIN series t ON t.id = " +
++            "(SELECT id FROM series WHERE categoryId = c.id ORDER BY addedAt DESC, sortOrder DESC, id DESC LIMIT 1) " +
++            "WHERE c.id IN (:categoryIds)",
++    )
++    suspend fun newestPerCategory(categoryIds: List<Long>): List<AddedItem>
++
++    /** One folder's newest titles, read from that index alone. */
++    @Query(
++        "SELECT id, categoryId, addedAt, sortOrder FROM series WHERE categoryId = :categoryId " +
++            "ORDER BY addedAt DESC, sortOrder DESC, id DESC LIMIT :limit",
++    )
++    suspend fun newestInCategory(categoryId: Long, limit: Int): List<AddedItem>
++
+     @Query("SELECT * FROM series WHERE id IN (:ids)")
+     suspend fun getSeriesByIds(ids: List<Long>): List<SeriesEntity>
+ 
+diff --git a/core/src/main/java/tv/own/owntv/core/home/HomeFeed.kt b/core/src/main/java/tv/own/owntv/core/home/HomeFeed.kt
+index 4fde1a4..94f53ab 100644
+--- a/core/src/main/java/tv/own/owntv/core/home/HomeFeed.kt
++++ b/core/src/main/java/tv/own/owntv/core/home/HomeFeed.kt
+@@ -167,6 +167,9 @@ data class HomeFeed(
+     val favoriteLive: List<ChannelEntity> = emptyList(),
+     val favoriteMovies: List<MovieEntity> = emptyList(),
+     val favoriteSeries: List<SeriesEntity> = emptyList(),
++    /** The newest titles of the folders that are on; empty while their row is switched off. */
++    val newMovies: List<MovieEntity> = emptyList(),
++    val newSeries: List<SeriesEntity> = emptyList(),
+     val config: HomeConfig = HomeConfig(),
+     val recentGuide: GuideSliceState = GuideSliceState(),
+     val favoriteGuide: GuideSliceState = GuideSliceState(),
+@@ -280,6 +283,24 @@ class HomeFeedReader(
+                 else seriesDao.snapshotFavoritesManual(profileId, ContentOrderEntity.FAV_CONTEXT, seriesIds.toList(), FAVORITE_VOD_ROW_LIMIT)
+                     .filterNot { CustomizeKeys.series(it) in hidden.series.hiddenItems || (it.categoryId != null && it.categoryId in hidden.seriesCats) }
+             }
++            val newMoviesAsync = async {
++                if (HomeRow.NEW_MOVIES !in config.visibleOrder || movieIds.isEmpty()) return@async emptyList()
++                val folders = foldersForNew(movieIds, MediaType.MOVIE, hidden.movieCats)
++                val ids = newestIds(folders, NEW_TITLES_READ, movieDao::newestPerCategory, movieDao::newestInCategory)
++                val byId = movieDao.getByIds(ids).associateBy { it.id }
++                ids.mapNotNull { byId[it] }
++                    .filterNot { CustomizeKeys.movie(it) in hidden.movie.hiddenItems }
++                    .distinctBy { titleKey(it.id, it.titleSignature, it.parsedYear) }.take(NEW_TITLES_ROW_LIMIT)
++            }
++            val newSeriesAsync = async {
++                if (HomeRow.NEW_SERIES !in config.visibleOrder || seriesIds.isEmpty()) return@async emptyList()
++                val folders = foldersForNew(seriesIds, MediaType.SERIES, hidden.seriesCats)
++                val ids = newestIds(folders, NEW_TITLES_READ, seriesDao::newestPerCategory, seriesDao::newestInCategory)
++                val byId = seriesDao.getSeriesByIds(ids).associateBy { it.id }
++                ids.mapNotNull { byId[it] }
++                    .filterNot { CustomizeKeys.series(it) in hidden.series.hiddenItems }
++                    .distinctBy { titleKey(it.id, it.titleSignature, it.parsedYear) }.take(NEW_TITLES_ROW_LIMIT)
++            }
+             val heroItems = buildHeroItems(items, liveWithTs, config)
+             // The two guide slices read different channel sets and never depend on each other.
+             val recentGuideAsync = async {
+@@ -312,6 +333,8 @@ class HomeFeedReader(
+                 favoriteLive = favLive.map { names.of(it) },
+                 favoriteMovies = favMoviesAsync.await().map { names.of(it) },
+                 favoriteSeries = favSeriesAsync.await().map { names.of(it) },
++                newMovies = newMoviesAsync.await().map { names.of(it) },
++                newSeries = newSeriesAsync.await().map { names.of(it) },
+                 config = config,
+                 recentGuide = recentGuideAsync.await().let { it.copy(channels = it.channels.map { ch -> names.of(ch) }) },
+                 favoriteGuide = favoriteGuideAsync.await().let { it.copy(channels = it.channels.map { ch -> names.of(ch) }) },
+@@ -355,6 +378,15 @@ class HomeFeedReader(
+         )
+     }
+ 
++    /**
++     * The folders the new-title rows read. Adult folders stay out for every profile, not only for kids: these
++     * rows open by themselves on the first screen, where nobody has chosen to see them.
++     */
++    private suspend fun foldersForNew(sourceIds: Set<Long>, type: MediaType, hidden: Set<Long>): List<Long> =
++        categoryDao.observe(sourceIds.toList(), type).first()
++            .filterNot { it.id in hidden || AdultCategoryClassifier.isAdult(it.name) }
++            .map { it.id }
++
+     /** The names the user gave items in Customize, put onto what Home draws. */
+     private inner class Names(
+         val live: SectionCustomizations,
+@@ -495,7 +527,7 @@ class HomeFeedReader(
+         liveChannels: List<ChannelWithWatchedAt>,
+         config: HomeConfig,
+     ): List<HeroItem> {
+-        data class Candidate(val engagedAt: Long, val resolve: suspend () -> HeroItem?)
++        data class Candidate(val engagedAt: Long, val live: Boolean = false, val resolve: suspend () -> HeroItem?)
+ 
+         val candidates = mutableListOf<Candidate>()
+ 
+@@ -520,14 +552,14 @@ class HomeFeedReader(
+ 
+         if (config.heroIncludeLive) {
+             liveChannels.forEach { watched ->
+-                candidates += Candidate(watched.watchedAt) {
++                candidates += Candidate(watched.watchedAt, live = true) {
+                     HeroItem.LiveHero(watched.channel, watched.watchedAt)
+                 }
+             }
+         }
+ 
+         val result = mutableListOf<HeroItem>()
+-        for (candidate in candidates.sortedByDescending { it.engagedAt }) {
++        for (candidate in keepWatchingOrder(candidates, { it.engagedAt }, { it.live })) {
+             if (result.size >= MAX_HERO_ITEMS) break
+             candidate.resolve()?.let { result += it }
+         }
+@@ -565,6 +597,10 @@ class HomeFeedReader(
+ private const val HERO_REWIND_MS = 10_000L
+ 
+ private const val MAX_HERO_ITEMS = 10
++private const val NEW_TITLES_ROW_LIMIT = 20
++
++/** Read more than the row shows: a playlist often lists one film several times (4K, HD, languages). */
++private const val NEW_TITLES_READ = 100
+ private const val SLICE_WINDOW_MS = 360 * 60_000L
+ private const val HALF_HOUR_MS = 30 * 60_000L
+ private const val RECENT_LIVE_ROW_LIMIT = 20
+diff --git a/core/src/main/java/tv/own/owntv/core/home/HomeRowRules.kt b/core/src/main/java/tv/own/owntv/core/home/HomeRowRules.kt
+new file mode 100644
+index 0000000..2b826bb
+--- /dev/null
++++ b/core/src/main/java/tv/own/owntv/core/home/HomeRowRules.kt
+@@ -0,0 +1,46 @@
++package tv.own.owntv.core.home
++
++import tv.own.owntv.core.database.dao.AddedItem
++
++/** Channels that may stand before the films and series in Keep watching. */
++internal const val LIVE_FIRST = 3
++
++/**
++ * Keep watching, newest first, but only the [LIVE_FIRST] latest channels keep their place among the films and
++ * series; the other channels follow after them. Zapping through ten channels otherwise filled the whole row,
++ * and the film stopped halfway was gone from it.
++ */
++internal fun <T> keepWatchingOrder(items: List<T>, at: (T) -> Long, live: (T) -> Boolean): List<T> {
++    val (channels, titles) = items.sortedByDescending(at).partition(live)
++    return (channels.take(LIVE_FIRST) + titles).sortedByDescending(at) + channels.drop(LIVE_FIRST)
++}
++
++/** Newest first, as the Date added sort has it: titles without a date come last, the playlist's last ones first. */
++private val newestFirst: Comparator<AddedItem> =
++    compareByDescending<AddedItem> { it.addedAt ?: Long.MIN_VALUE }.thenByDescending { it.sortOrder }.thenByDescending { it.id }
++
++/** SQLite takes a limited number of values in one IN list. */
++private const val FOLDERS_PER_READ = 500
++
++/**
++ * The ids of the newest [limit] titles in [folders], newest first. Asking for them in one query means either
++ * sorting every film or walking past all those in hidden folders, seconds on a TV box with 200,000 films. Here
++ * the folders are read in the order of their newest title, until the next one has nothing new enough left.
++ */
++internal suspend fun newestIds(
++    folders: List<Long>,
++    limit: Int,
++    newestOfEach: suspend (List<Long>) -> List<AddedItem>,
++    newestIn: suspend (folder: Long, limit: Int) -> List<AddedItem>,
++): List<Long> {
++    val heads = folders.chunked(FOLDERS_PER_READ).flatMap { newestOfEach(it) }.sortedWith(newestFirst)
++    var found = emptyList<AddedItem>()
++    for (head in heads) {
++        if (found.size >= limit && newestFirst.compare(found.last(), head) <= 0) break
++        found = (found + newestIn(head.categoryId ?: continue, limit)).sortedWith(newestFirst).take(limit)
++    }
++    return found.map { it.id }
++}
++
++/** The same film in several qualities or languages counts once; a title without a signature is only itself. */
++internal fun titleKey(id: Long, signature: String, year: Int?): Any = if (signature.isBlank()) id else signature to year
+diff --git a/core/src/main/java/tv/own/owntv/core/model/HomeRow.kt b/core/src/main/java/tv/own/owntv/core/model/HomeRow.kt
+index 8dc74f2..fbbbe2e 100644
+--- a/core/src/main/java/tv/own/owntv/core/model/HomeRow.kt
++++ b/core/src/main/java/tv/own/owntv/core/model/HomeRow.kt
+@@ -11,6 +11,10 @@ enum class HomeRow {
+ 
+     /** Sports Hub: followed matches, drawn only while one is live or kicks off within the hour. */
+     LIVE_SPORTS,
++
++    /** The titles the playlists added last, read from the library itself, so they need no TMDB. */
++    NEW_MOVIES,
++    NEW_SERIES,
+     RECENT_CHANNELS,
+     FAVORITE_CHANNELS,
+     FAVORITE_MOVIES,
+diff --git a/core/src/test/java/tv/own/owntv/core/home/HomeRowRulesTest.kt b/core/src/test/java/tv/own/owntv/core/home/HomeRowRulesTest.kt
+new file mode 100644
+index 0000000..5b86049
+--- /dev/null
++++ b/core/src/test/java/tv/own/owntv/core/home/HomeRowRulesTest.kt
+@@ -0,0 +1,94 @@
++package tv.own.owntv.core.home
++
++import kotlinx.coroutines.runBlocking
++import org.junit.After
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++import tv.own.owntv.core.database.PlanRecordingDriver
++import tv.own.owntv.core.database.entity.CategoryEntity
++import tv.own.owntv.core.database.entity.MovieEntity
++import tv.own.owntv.core.database.entity.SeriesEntity
++import tv.own.owntv.core.database.entity.SourceEntity
++import tv.own.owntv.core.database.jvmTestDatabase
++import tv.own.owntv.core.model.HomeConfig
++import tv.own.owntv.core.model.HomeRow
++import tv.own.owntv.core.model.MediaType
++import tv.own.owntv.core.model.SourceType
++
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [36])
++class HomeRowRulesTest {
++    private val driver = PlanRecordingDriver()
++    private val db = jvmTestDatabase(driver)
++
++    @After fun close() = db.close()
++
++    private fun order(vararg items: Pair<String, Long>) =
++        keepWatchingOrder(items.toList(), { it.second }, { it.first.startsWith("live") }).map { it.first }
++
++    @Test
++    fun `channels watched since do not push a film out of Keep watching`() {
++        val zapped = (1..20).map { "live$it" to 1_000L - it }.toTypedArray()
++        val row = order("film" to 10L, "episode" to 5L, *zapped)
++        assertEquals(listOf("live1", "live2", "live3", "film", "episode", "live4"), row.take(6))
++        assertEquals(22, row.size)
++    }
++
++    @Test
++    fun `few channels stay in the order they were watched`() {
++        assertEquals(listOf("live1", "film", "live2"), order("live2" to 1L, "film" to 2L, "live1" to 3L))
++        assertEquals((1..5).map { "live$it" }, order(*(5 downTo 1).map { "live$it" to 10L - it }.toTypedArray()))
++    }
++
++    @Test
++    fun `an order saved before the new rows gets them under Keep watching`() {
++        val saved = """{"order":["TRENDING","HERO","LIVE_SPORTS","RECENT_CHANNELS","FAVORITE_CHANNELS"],"hidden":[]}"""
++        val rows = HomeConfig.fromJson(saved).visibleOrder
++        assertEquals(listOf(HomeRow.HERO, HomeRow.LIVE_SPORTS, HomeRow.NEW_MOVIES, HomeRow.NEW_SERIES, HomeRow.RECENT_CHANNELS), rows.subList(1, 6))
++    }
++
++    @Test
++    fun `the newest titles come from the folders asked for, without reading the table`() = runBlocking {
++        db.sourceDao().insert(SourceEntity(id = 1, name = "P", type = SourceType.XTREAM, url = "http://h"))
++        db.categoryDao().insertAll((1L..40L).map { CategoryEntity(id = it, sourceId = 1, mediaType = MediaType.MOVIE, name = "G$it") })
++        db.categoryDao().insertAll((41L..80L).map { CategoryEntity(id = it, sourceId = 1, mediaType = MediaType.SERIES, name = "S$it") })
++        // Dates jump about, some are the same and some are missing.
++        val films = (1L..4_000L).map { MovieEntity(id = it, sourceId = 1, categoryId = it % 40 + 1, name = "M$it", streamUrl = "u", addedAt = if (it % 7 == 0L) null else it * 7919 % 1_009, sortOrder = it.toInt() % 50) }
++        val shows = films.map { SeriesEntity(id = it.id, sourceId = 1, categoryId = it.categoryId!! + 40, name = it.name, addedAt = it.addedAt, sortOrder = it.sortOrder) }
++        db.movieDao().insertAll(films)
++        db.seriesDao().insertSeries(shows)
++        val on = (1L..40L).filter { it % 3 != 0L }
++        val expected = films.filter { it.categoryId in on }
++            .sortedWith(compareByDescending<MovieEntity> { it.addedAt ?: Long.MIN_VALUE }.thenByDescending { it.sortOrder }.thenByDescending { it.id })
++            .take(100).map { it.id }
++        driver.clear()
++        assertEquals(expected, newestIds(on, 100, db.movieDao()::newestPerCategory, db.movieDao()::newestInCategory))
++        assertEquals(expected, newestIds(on.map { it + 40 }, 100, db.seriesDao()::newestPerCategory, db.seriesDao()::newestInCategory))
++        val plans = driver.plans.filterKeys { "addedAt" in it }
++        assertEquals(4, plans.size)
++        plans.values.flatten().forEach { step ->
++            assertFalse(step, step.startsWith("SCAN") || "TEMP B-TREE" in step)
++        }
++        assertTrue(plans.values.flatten().any { "COVERING INDEX" in it })
++        assertEquals(emptyList<Long>(), newestIds(emptyList(), 100, db.movieDao()::newestPerCategory, db.movieDao()::newestInCategory))
++    }
++
++    @Test
++    fun `without any dates the end of the playlist counts as new`() = runBlocking {
++        db.sourceDao().insert(SourceEntity(id = 1, name = "P", type = SourceType.M3U, url = "http://h"))
++        db.categoryDao().insertAll((1L..5L).map { CategoryEntity(id = it, sourceId = 1, mediaType = MediaType.MOVIE, name = "G$it") })
++        db.movieDao().insertAll((1L..50L).map { MovieEntity(id = it, sourceId = 1, categoryId = (it - 1) / 10 + 1, name = "M$it", streamUrl = "u", sortOrder = it.toInt()) })
++        assertEquals((50L downTo 36L).toList(), newestIds((1L..5L).toList(), 15, db.movieDao()::newestPerCategory, db.movieDao()::newestInCategory))
++    }
++
++    @Test
++    fun `one film in several qualities counts once`() {
++        assertEquals(titleKey(1, "dune", 2021), titleKey(2, "dune", 2021))
++        assertFalse(titleKey(1, "", 2021) == titleKey(2, "", 2021))
++    }
++}
+diff --git a/tools/i18n/safe_literals.txt b/tools/i18n/safe_literals.txt
+index 9b7256b..d2a84fb 100644
+--- a/tools/i18n/safe_literals.txt
++++ b/tools/i18n/safe_literals.txt
+@@ -1599,6 +1599,7 @@
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MetadataDao.kt	SELECT * FROM metadata_match WHERE localKey IN (:keys)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	(SELECT COUNT(*) FROM movies WHERE categoryId IN
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	(SELECT id FROM categories WHERE id IN (:excludedCategoryIds) AND sourceId IN (:sourceIds)))
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	(SELECT id FROM movies WHERE categoryId = c.id ORDER BY addedAt DESC, sortOrder DESC, id DESC LIMIT 1)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	(SELECT id FROM movies WHERE sourceId IN (:sourceIds) ORDER BY addedAt DESC, sortOrder DESC, id DESC LIMIT :limit OFFSET :offset)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	(SELECT id FROM movies WHERE sourceId IN (:sourceIds) ORDER BY nameKey ASC, name ASC LIMIT :limit OFFSET :offset)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	(SELECT id FROM movies WHERE sourceId IN (:sourceIds) ORDER BY rating DESC, name ASC LIMIT :limit OFFSET :offset)
+@@ -1619,6 +1620,7 @@
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	ORDER BY (CASE WHEN o.position IS NULL THEN 1 ELSE 0 END), o.position, f.addedAt DESC
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	ORDER BY (CASE WHEN o.position IS NULL THEN 1 ELSE 0 END), o.position, f.addedAt DESC LIMIT :limit
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	ORDER BY addedAt DESC, sortOrder DESC, id DESC
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	ORDER BY addedAt DESC, sortOrder DESC, id DESC LIMIT :limit
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	ORDER BY nameKey ASC, name ASC
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	ORDER BY rating DESC, name ASC
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	ORDER BY sortOrder ASC, name ASC, id ASC
+@@ -1653,6 +1655,7 @@
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT categoryId, COUNT(*) AS itemCount FROM movies
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT categoryId, COUNT(*) AS itemCount FROM movies WHERE sourceId = :sourceId AND categoryId IS NOT NULL GROUP BY categoryId
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT id, NULL AS position FROM movies WHERE 0
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT id, categoryId, addedAt, sortOrder FROM movies WHERE categoryId = :categoryId
+ 2	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT id, sourceId, categoryId, name, year, remoteId, sortOrder, canonicalTitle,
+ 7	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT m.* FROM movies m
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT m.* FROM movies m INNER JOIN favorites f ON f.itemId = m.id AND f.mediaType = 'MOVIE'
+@@ -1663,11 +1666,13 @@
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT remoteId FROM movies WHERE sourceId = :sourceId AND categoryId IN (:categoryIds) AND remoteId IS NOT NULL
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT remoteId FROM movies WHERE sourceId = :sourceId AND remoteId IS NOT NULL
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT remoteId, id, contentHash, sortOrder FROM movies WHERE sourceId = :sourceId AND remoteId IS NOT NULL
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	SELECT t.id, t.categoryId, t.addedAt, t.sortOrder FROM categories c JOIN movies t ON t.id =
+ 2	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	UNION ALL SELECT id, ROW_NUMBER() OVER (ORDER BY CASE WHEN :alpha THEN nk END, mp, so, nm) - 1 AS slot, 1 AS grp, 0 AS tie FROM base WHERE pos IS NULL)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	UPDATE movies SET plot = CASE WHEN plot IS NULL OR plot = '' THEN :plot ELSE plot END,
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	UPDATE movies SET sortOrder = :sortOrder WHERE id = :id
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	UPDATE movies SET sortOrder = sortOrder + :delta WHERE sourceId = :sourceId AND sortOrder BETWEEN :fromSortOrder AND :toSortOrder
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	UPDATE movies SET sortOrder = sortOrder - :parked WHERE sourceId = :sourceId AND sortOrder >= :parked / 2
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	WHERE c.id IN (:categoryIds)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	WHERE categoryId IN (SELECT id FROM categories WHERE sourceId IN (:sourceIds)) GROUP BY categoryId
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	WHERE f.profileId = :profileId AND f.mediaType = 'MOVIE' AND m.sourceId IN (:sourceIds)
+ 2	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/MovieDao.kt	WHERE f.profileId = :profileId AND m.sourceId IN (:sourceIds)
+@@ -1799,6 +1804,7 @@
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/ReminderDao.kt	SELECT * FROM programme_reminders WHERE profileId = :profileId ORDER BY startMs ASC
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	(SELECT COUNT(*) FROM series WHERE categoryId IN
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	(SELECT id FROM categories WHERE id IN (:excludedCategoryIds) AND sourceId IN (:sourceIds)))
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	(SELECT id FROM series WHERE categoryId = c.id ORDER BY addedAt DESC, sortOrder DESC, id DESC LIMIT 1)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	(SELECT id FROM series WHERE sourceId IN (:sourceIds) ORDER BY addedAt DESC, sortOrder DESC, id DESC LIMIT :limit OFFSET :offset)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	(SELECT id FROM series WHERE sourceId IN (:sourceIds) ORDER BY nameKey ASC, name ASC LIMIT :limit OFFSET :offset)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	(SELECT id FROM series WHERE sourceId IN (:sourceIds) ORDER BY rating DESC, name ASC LIMIT :limit OFFSET :offset)
+@@ -1822,6 +1828,7 @@
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	ORDER BY (CASE WHEN o.position IS NULL THEN 1 ELSE 0 END), o.position, f.addedAt DESC
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	ORDER BY (CASE WHEN o.position IS NULL THEN 1 ELSE 0 END), o.position, f.addedAt DESC LIMIT :limit
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	ORDER BY addedAt DESC, sortOrder DESC, id DESC
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	ORDER BY addedAt DESC, sortOrder DESC, id DESC LIMIT :limit
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	ORDER BY nameKey ASC, name ASC
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	ORDER BY rating DESC, name ASC
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	ORDER BY sortOrder ASC, name ASC, id ASC
+@@ -1864,6 +1871,7 @@
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT e.* FROM episodes e JOIN series s ON s.id = e.seriesId WHERE s.sourceId = :sourceId AND e.remoteId = :remoteId LIMIT 1
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT e.* FROM episodes e JOIN series s ON s.id = e.seriesId WHERE s.sourceId = :sourceId AND e.remoteId IN (:remoteIds)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT id, NULL AS position FROM series WHERE 0
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT id, categoryId, addedAt, sortOrder FROM series WHERE categoryId = :categoryId
+ 2	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT id, sourceId, categoryId, name, year, remoteId, sortOrder, canonicalTitle,
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT remoteId FROM series WHERE sourceId = :sourceId AND categoryId = :categoryId AND remoteId IS NOT NULL
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT remoteId FROM series WHERE sourceId = :sourceId AND categoryId IN (:categoryIds) AND remoteId IS NOT NULL
+@@ -1875,12 +1883,14 @@
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT s.* FROM series s INNER JOIN slots sl ON sl.id = s.id ORDER BY sl.slot, sl.grp, sl.tie LIMIT :limit
+ 3	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT s.* FROM series s INNER JOIN watch_history h ON h.itemId = s.id AND h.mediaType = 'SERIES'
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT seriesId, COUNT(DISTINCT seasonNumber) AS seasonCount FROM episodes
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	SELECT t.id, t.categoryId, t.addedAt, t.sortOrder FROM categories c JOIN series t ON t.id =
+ 2	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	UNION ALL SELECT id, ROW_NUMBER() OVER (ORDER BY CASE WHEN :alpha THEN nk END, mp, so, nm) - 1 AS slot, 1 AS grp, 0 AS tie FROM base WHERE pos IS NULL)
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	UPDATE series SET episodesSyncedAt = 0 WHERE sourceId = :sourceId AND episodesSyncedAt != 0
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	UPDATE series SET episodesSyncedAt = :at WHERE id = :seriesId
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	UPDATE series SET sortOrder = :sortOrder WHERE id = :id
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	UPDATE series SET sortOrder = sortOrder + :delta WHERE sourceId = :sourceId AND sortOrder BETWEEN :fromSortOrder AND :toSortOrder
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	UPDATE series SET sortOrder = sortOrder - :parked WHERE sourceId = :sourceId AND sortOrder >= :parked / 2
++1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	WHERE c.id IN (:categoryIds)
+ 1	sql	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	WHERE categoryId IN (SELECT id FROM categories WHERE sourceId IN (:sourceIds)) GROUP BY categoryId
+ 1	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	WHERE f.profileId = :profileId AND f.mediaType = 'SERIES' AND s.sourceId IN (:sourceIds)
+ 2	room-schema	core/src/main/java/tv/own/owntv/core/database/dao/SeriesDao.kt	WHERE f.profileId = :profileId AND s.sourceId IN (:sourceIds)

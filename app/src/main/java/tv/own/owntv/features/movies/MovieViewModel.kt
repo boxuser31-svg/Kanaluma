@@ -475,7 +475,7 @@ class MovieViewModel(
         .flatMapLatest { (args, cs) ->
             // Hidden items/categories are filtered on each fresh PagingData inside the pager chain —
             // a customization change re-creates the pager (same pattern as Live TV).
-            Pager(PagingConfig(pageSize = 60, prefetchDistance = 30, initialLoadSize = 90, maxSize = 300)) {
+            Pager(PagingConfig(pageSize = 60, prefetchDistance = 30, initialLoadSize = 150, maxSize = 300, jumpThreshold = 300)) {
                 pagingSource(args.key, args.ctx, args.query, args.sort, cs.cust)
             }.flow.map { paging ->
                 val cust = cs.cust

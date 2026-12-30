@@ -356,6 +356,7 @@ object TopTabs {
 }
 
 private enum class TopTab(val labelRes: Int, val section: MainSection) {
+    HOME(MainSection.HOME.labelRes, MainSection.HOME),
     GUIDE(MainSection.EPG.labelRes, MainSection.EPG),
     LIVE_TV(MainSection.LIVE_TV.labelRes, MainSection.LIVE_TV),
     FAVOURITES(R.string.content_category_favorites, MainSection.MORE),
@@ -369,7 +370,7 @@ private enum class TopTab(val labelRes: Int, val section: MainSection) {
 }
 
 /** The sections the top bar has no tab for; More lists them while the bar is on. */
-val TopBarInMore = listOf(MainSection.HOME, MainSection.SPORTS, MainSection.DOWNLOADS, MainSection.FILES)
+val TopBarInMore = listOf(MainSection.SPORTS, MainSection.DOWNLOADS, MainSection.FILES)
 
 /**
  * The menu along the top left, beside the clock: named tabs, the open one lit. Entering it lands on the open

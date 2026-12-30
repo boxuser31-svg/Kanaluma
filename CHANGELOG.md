@@ -11,6 +11,7 @@
 ## v6.0.4 — unreleased
 
 ### ✨ New features
+- **Home has its own tab at the start of the top menu**
 - **Home shows new movies and new series from your own playlists, only from groups that are on**
 - **The guide opens on Recently watched, newest first**
 - **Posters load more at a time, in the size they are shown at, and the next rows ahead of time**

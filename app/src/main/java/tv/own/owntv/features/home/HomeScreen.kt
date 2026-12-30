@@ -301,7 +301,7 @@ fun HomeScreen(
         if (fullBleed) runCatching { listState.scrollToItem(0) }
     }
 
-    LaunchedEffect(orderedRows, state.trendingItems, state.heroItems, state.recentLive, state.favoriteLive, state.recentGuide, state.favoriteGuide, state.continueMovies, state.continueSeries, state.favoriteMovies, state.favoriteSeries, restoreFocus, restoreTrendingSearchFocus) {
+    LaunchedEffect(orderedRows, state.trendingItems, state.heroItems, state.recentLive, state.favoriteLive, state.recentGuide, state.favoriteGuide, state.continueMovies, state.continueSeries, state.favoriteMovies, state.favoriteSeries, state.newMovies, state.newSeries, restoreFocus, restoreTrendingSearchFocus) {
         if (orderedRows.isEmpty()) {
             if (restoreFocus) onRestored()
             return@LaunchedEffect
@@ -611,7 +611,37 @@ fun HomeScreen(
                                 modifier = rowModifier,
                             )
 
-                            HomeRow.FAVORITE_MOVIES -> FavoritePosterRow(
+                            HomeRow.NEW_MOVIES -> PosterRow(
+                                title = row.displayTitle(),
+                                items = state.newMovies,
+                                key = { it.id },
+                                name = { it.name },
+                                poster = { it.posterUrl },
+                                start = contentStart,
+                                onItemClick = onOpenMovie,
+                                onFocus = onNonHeroFocused,
+                                firstItemFocusRequester = firstItemFocusRequester,
+                                track = track,
+                                modifier = rowModifier,
+                                counted = false,
+                            )
+
+                            HomeRow.NEW_SERIES -> PosterRow(
+                                title = row.displayTitle(),
+                                items = state.newSeries,
+                                key = { it.id },
+                                name = { it.name },
+                                poster = { it.posterUrl },
+                                start = contentStart,
+                                onItemClick = onOpenSeries,
+                                onFocus = onNonHeroFocused,
+                                firstItemFocusRequester = firstItemFocusRequester,
+                                track = track,
+                                modifier = rowModifier,
+                                counted = false,
+                            )
+
+                            HomeRow.FAVORITE_MOVIES -> PosterRow(
                                 title = row.displayTitle(),
                                 items = state.favoriteMovies,
                                 key = { it.id },
@@ -625,7 +655,7 @@ fun HomeScreen(
                                 modifier = rowModifier,
                             )
 
-                            HomeRow.FAVORITE_SERIES -> FavoritePosterRow(
+                            HomeRow.FAVORITE_SERIES -> PosterRow(
                                 title = row.displayTitle(),
                                 items = state.favoriteSeries,
                                 key = { it.id },
@@ -829,6 +859,8 @@ private fun rowHasData(row: HomeRow, state: HomeUiState, sportsCards: Int): Bool
         HomeLiveRowMode.CARDS -> state.favoriteLive.isNotEmpty()
         HomeLiveRowMode.ON_NOW -> state.favoriteGuide.hasContent
     }
+    HomeRow.NEW_MOVIES -> state.newMovies.isNotEmpty()
+    HomeRow.NEW_SERIES -> state.newSeries.isNotEmpty()
     HomeRow.FAVORITE_MOVIES -> state.favoriteMovies.isNotEmpty()
     HomeRow.FAVORITE_SERIES -> state.favoriteSeries.isNotEmpty()
     HomeRow.CONTINUE_MOVIES -> state.continueMovies.isNotEmpty()
@@ -1383,9 +1415,9 @@ private fun ContinuePosterRow(
     }
 }
 
-/** Favourite films or shows, in the user's Favorites order. OK opens the item, not a resume. */
+/** Films or shows as posters: the favourites in the user's Favorites order, or the newest. OK opens the item, not a resume. */
 @Composable
-private fun <T> FavoritePosterRow(
+private fun <T> PosterRow(
     title: String,
     items: List<T>,
     key: (T) -> Long,
@@ -1397,9 +1429,11 @@ private fun <T> FavoritePosterRow(
     firstItemFocusRequester: FocusRequester?,
     track: (FocusRequester) -> Unit,
     modifier: Modifier = Modifier,
+    /** The number of titles after the heading; the newest are only the first of many, so theirs has none. */
+    counted: Boolean = true,
 ) {
     Column(modifier) {
-        HomeRowHeader(title, small = items.size.toString(), start = start)
+        HomeRowHeader(title, small = if (counted) items.size.toString() else null, start = start)
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(20.mpx),
             contentPadding = PaddingValues(start = start, end = 64.mpx),

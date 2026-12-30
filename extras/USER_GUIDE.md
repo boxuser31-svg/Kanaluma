@@ -872,6 +872,11 @@ number of titles stored so far, and that Now Trending appears as the library fil
 ### ▶️ Keep watching
 Partly-watched films, episodes and recent channels, newest first, as wide pictures with progress and
 "S1 · E2 · 31 min left". Rest on a card for 3 seconds and it plays a preview inside the card.
+Only your three latest channels stand among the films and series; the other channels come after them.
+
+### 🆕 New movies · New series
+The films and series your playlists added last, up to 20 each, without the groups you turned off and
+without adult groups. A film listed several times shows once. **OK** opens the title.
 
 ### ⭐ Favourite movies · Favourite series
 Your favourited films and shows as poster rows, in your Favorites order. **OK** on a film opens it in

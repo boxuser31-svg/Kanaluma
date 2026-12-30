@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_row_new_movies">New movies</string>
+    <string name="home_row_new_movies_description">The films your playlists added last, from the groups that are on</string>
+    <string name="home_row_new_series">New series</string>
+    <string name="home_row_new_series_description">The series your playlists added or updated last, from the groups that are on</string>
+</resources>

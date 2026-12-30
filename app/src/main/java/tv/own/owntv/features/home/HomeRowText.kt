@@ -25,6 +25,8 @@ fun HomeRow.displayTitle(): String = stringResource(
         HomeRow.LIVE_SPORTS -> R.string.sports_home_row
         HomeRow.RECENT_CHANNELS -> R.string.home_row_recent_channels
         HomeRow.FAVORITE_CHANNELS -> R.string.home_row_favorite_channels
+        HomeRow.NEW_MOVIES -> R.string.home_row_new_movies
+        HomeRow.NEW_SERIES -> R.string.home_row_new_series
         HomeRow.FAVORITE_MOVIES -> R.string.home_row_favorite_movies
         HomeRow.FAVORITE_SERIES -> R.string.home_row_favorite_series
         HomeRow.CONTINUE_MOVIES -> R.string.home_row_continue_movies
@@ -43,6 +45,8 @@ fun HomeRow.settingsDescription(): String = stringResource(
         HomeRow.LIVE_SPORTS -> R.string.sports_home_row_description
         HomeRow.RECENT_CHANNELS -> R.string.home_row_recent_description
         HomeRow.FAVORITE_CHANNELS -> R.string.home_row_favorite_description
+        HomeRow.NEW_MOVIES -> R.string.home_row_new_movies_description
+        HomeRow.NEW_SERIES -> R.string.home_row_new_series_description
         HomeRow.FAVORITE_MOVIES -> R.string.home_row_favorite_movies_description
         HomeRow.FAVORITE_SERIES -> R.string.home_row_favorite_series_description
         HomeRow.CONTINUE_MOVIES -> R.string.home_row_continue_movies_description

@@ -70,6 +70,9 @@ juniversalchardet = "2.5.2"
 smbj = "0.15.0"
 
 # --- Test ---
+# Test-only: Android's framework on the JVM, and the SQLite the app ships built for the PC (both as in core).
+robolectric = "4.18.1"
+sqlite = "2.7.1"
 junit = "4.13.2"
 # Test-only: the real org.json, so JVM unit tests can exercise code built on JSONObject/JSONArray
 # (the android.jar stub returns defaults for every method under isReturnDefaultValues).
@@ -169,6 +172,10 @@ koin-android = { group = "io.insert-koin", name = "koin-android" }
 koin-androidx-compose = { group = "io.insert-koin", name = "koin-androidx-compose" }
 
 # Test
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+androidx-sqlite-bundled = { group = "androidx.sqlite", name = "sqlite-bundled", version.ref = "sqlite" }
+androidx-sqlite-bundled-jvm = { group = "androidx.sqlite", name = "sqlite-bundled-jvm", version.ref = "sqlite" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitExt" }

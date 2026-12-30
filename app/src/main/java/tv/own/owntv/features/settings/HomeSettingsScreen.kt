@@ -244,6 +244,8 @@ private val HomeRow.icon: OwnTVIcon get() = when (this) {
     HomeRow.LIVE_SPORTS -> OwnTVIcon.SPORTS
     HomeRow.RECENT_CHANNELS -> OwnTVIcon.LIVE_TV
     HomeRow.FAVORITE_CHANNELS -> OwnTVIcon.FAVORITE
+    HomeRow.NEW_MOVIES -> OwnTVIcon.MOVIES
+    HomeRow.NEW_SERIES -> OwnTVIcon.SERIES
     HomeRow.FAVORITE_MOVIES -> OwnTVIcon.MOVIES
     HomeRow.FAVORITE_SERIES -> OwnTVIcon.SERIES
     HomeRow.CONTINUE_MOVIES -> OwnTVIcon.MOVIES

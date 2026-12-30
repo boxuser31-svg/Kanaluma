@@ -13,6 +13,8 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.allowRgb565
 import coil3.request.crossfade
 import kotlinx.coroutines.launch
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okio.Path.Companion.toOkioPath
@@ -29,12 +31,13 @@ import tv.own.owntv.core.di.dataModule
 import tv.own.owntv.di.appModule
 import tv.own.owntv.di.playerModule
 import tv.own.owntv.ui.theme.subtitleFontResource
+import java.util.concurrent.TimeUnit
 
 class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Configuration.Provider {
 
     companion object {
-        /** Upper bound for the image disk cache — the value it was once fixed at. */
-        private const val MAX_IMAGE_CACHE_BYTES = 250L * 1024 * 1024
+        /** Upper bound for the image disk cache; the 5% of free space below keeps it small on a full box. */
+        private const val MAX_IMAGE_CACHE_BYTES = 512L * 1024 * 1024
 
         /** Lower bound: below this the cache thrashes and stops saving any downloads. */
         private const val MIN_IMAGE_CACHE_BYTES = 32L * 1024 * 1024
@@ -215,9 +218,19 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
             .newBuilder()
             .retryOnConnectionFailure(true)
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+            // A queue of their own: OkHttp's default lets 5 requests to one host run at a time, h2 included, and
+            // the shared client's queue also carries the guide and catalogue requests. A screen of posters is
+            // 20 or more pictures from one host, so they came in five by five.
+            .dispatcher(Dispatcher().apply { maxRequests = 48; maxRequestsPerHost = 12 })
+            .connectionPool(ConnectionPool(12, 5, TimeUnit.MINUTES))
+            // A dead picture host must not hold those places for long.
+            .connectTimeout(8, TimeUnit.SECONDS)
             .build()
         return ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { imageHttpClient })) }
+            .components {
+                add(tv.own.owntv.ui.components.TmdbSizeInterceptor())
+                add(OkHttpNetworkFetcherFactory(callFactory = { imageHttpClient }))
+            }
             .memoryCache {
                 MemoryCache.Builder()
                     .maxSizeBytes(imageMemoryCacheBytes(Runtime.getRuntime().maxMemory(), lowRam))
@@ -240,7 +253,7 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
 
     /**
      * Size the poster/logo disk cache against the storage the box actually has: 5% of free
-     * space, capped at the previous fixed 250 MB and floored at 32 MB (below that the cache stops
+     * space, capped at 512 MB and floored at 32 MB (below that the cache stops
      * being worth having). A 220k-item catalog *will* reach whatever cap it is given, so on a nearly
      * full 8 GB box the fixed number was competing with downloads and app updates for the last
      * gigabyte. One `statfs` call at Application construction, never re-evaluated at runtime — the

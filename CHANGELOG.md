@@ -11,7 +11,20 @@
 ## v6.0.4 — unreleased
 
 ### ✨ New features
-- **Looks button in the menu: eight ready-made looks that set colours and layout together, with your own look one press away**
+- **Looks button in the menu: nine ready-made looks that set colours and layout together, with your own look one press away**
+- **Home shows new movies and new series from your own playlists, only from groups that are on**
+- **The guide opens on Recently watched, newest first**
+- **Posters load more at a time, in the size they are shown at, and the next rows ahead of time**
+- **Movies and Series open and count faster with a very large library**
+- **The TV Guide opens faster on a group, and reads the next channels ahead**
+
+### 🐛 Fixes
+- **Keep watching on Home keeps the films and series you stopped halfway, also after watching many channels**
+- **Groups and channels you had hidden stay hidden when a device joins the NAS sync**
+- **The guide and Live TV no longer open on a group that is turned off**
+- **The top of the guide no longer shows a channel from a group that is turned off**
+- **Channels of a group you turn off leave the guide at once**
+- **Resting on a film no longer reloads the whole list**
 
 ## v6.0.3 — 2026-12-30
 

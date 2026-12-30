@@ -685,8 +685,8 @@ class LiveViewModel(
     private val custResolved: StateFlow<CustState?> = combine(customOnceRead, hiddenCategoryIds) { c, h -> c?.let { CustState(it, h) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** A rail with the context and the built-in lists it was built for. */
-    private data class RailBuild(val ctx: Ctx?, val builtIns: LiveBuiltIns, val items: List<LiveRailItem>)
+    /** A rail with the context and the built-in lists it was built for, and the groups turned [off] in it. */
+    private data class RailBuild(val ctx: Ctx?, val builtIns: LiveBuiltIns, val items: List<LiveRailItem>, val off: Set<LiveKey> = emptySet())
 
     /**
      * The rail with the context it was built for, so the category restore can tell a rail complete for
@@ -717,7 +717,7 @@ class LiveViewModel(
                 )
                 val multiSourceNames = c.sourceNames.takeIf { it.size > 1 }.orEmpty()
                 val categoriesById = cats.associateBy { it.id }
-                RailBuild(c, builtIns, railWithCatchup(catchupCount > 0, builtIns) + folders.map { e ->
+                val items = railWithCatchup(catchupCount > 0, builtIns) + folders.map { e ->
                     LiveRailItem(
                         key = e.categoryId?.let { LiveKey.Folder(it) } ?: LiveKey.Custom(e.customId!!),
                         title = e.displayName, locked = e.locked, sealed = e.sealed,
@@ -726,7 +726,13 @@ class LiveViewModel(
                             ?.sourceId
                             ?.let(multiSourceNames::get),
                     )
-                })
+                }
+                val offFolders = tv.own.owntv.core.content.AdultCategoryClassifier
+                    .hiddenCategoryIds(cats, cust.hiddenCategories, profile?.isKids == true)
+                    .mapTo(HashSet<LiveKey>()) { LiveKey.Folder(it) }
+                val offCustom = cust.customCategories.filter { it.id in cust.hiddenCategories }.map { LiveKey.Custom(it.id) }
+                // A locked group counts as hidden in [cust], but is on the rail behind its lock: not off.
+                RailBuild(c, builtIns, items, off = offFolders + offCustom - items.mapTo(HashSet()) { it.key })
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RailBuild(null, LiveBuiltIns(), defaultRail))
@@ -1072,6 +1078,10 @@ class LiveViewModel(
         viewModelScope.launch {
             reconcileHiddenSelection(currentRail, _selected) { lockedKey != null }
         }
+        // Nor is a group turned off, whether here, in Settings or on another device.
+        viewModelScope.launch {
+            reconcileOffGroup(combine(railSnapshot, ctx) { r, c -> (r.off to r.items).takeIf { r.ctx == c } }, _selected) { lockedKey != null }
+        }
         // Another playlist or profile can leave the selection on a folder the new playlists do not have:
         // its channels stayed listed under a wrong name. Such a folder falls back to All channels, or with All hidden to the new list's first category.
         viewModelScope.launch {
@@ -1108,6 +1118,8 @@ class LiveViewModel(
                 val saved = settings.lastLiveChannelId.first().takeIf { it > 0 }
                     ?.let { channelDao.getById(it) }
                     ?.takeIf { !customize.sealsCategory(pid, it.categoryId) }
+                    // Nor one whose group was turned off since, unless Favourites still lists it.
+                    ?.takeIf { isVisibleToActiveProfile(it) || it.id in favoriteDao.observeFavoriteIds(pid, MediaType.LIVE).first() }
                 if (first) {
                     if (saved != null && _previewChannel.value == null) _previewChannel.value = saved
                 } else {

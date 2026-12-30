@@ -258,17 +258,23 @@ fun EpgScreen(
     // another playlist's folder). The header then reads "All channels" while the old filter still
     // empties the grid, so fall back to All, as Live TV does. Checked against the complete rail, never
     // the placeholder one, where a folder that still exists would look gone.
+    // The same for a group that was turned off, and for All channels when the user hid that: the guide then
+    // goes to the first group that is on.
     LaunchedEffect(railItems, categoryFilter, liveMode) {
-        val key = categoryFilter ?: return@LaunchedEffect
+        val key = categoryFilter ?: LiveKey.All
         if (liveMode) return@LaunchedEffect
         val rail = kotlinx.coroutines.withTimeoutOrNull(5_000) { liveVm.completeRail() } ?: return@LaunchedEffect
-        if (rail.none { it.key == key }) vm.placeCategoryFilter(null)
+        if (rail.none { it.key == key }) vm.placeCategoryFilter(LiveViewModel.fallbackKey(rail))
     }
     LaunchedEffect(Unit) {
         // The opening category, before the first load: Live TV's when the Guide follows it, otherwise
-        // the Guide's own — restored against the complete rail so a deleted folder falls back to All.
+        // the Guide's own — restored against the complete rail so a deleted folder falls back to All,
+        // or with All hidden to the first group that is on.
         if (!liveMode && !restoreFocus) {
-            vm.placeOpeningCategory({ liveVm.guideOpeningKey() }, { liveVm.completeRail() })
+            val placed = vm.placeOpeningCategory({ liveVm.guideOpeningKey() }, { liveVm.completeRail() })
+            if (!placed && vm.categoryFilter.value == null) {
+                kotlinx.coroutines.withTimeoutOrNull(5_000) { liveVm.completeRail() }?.let { vm.placeCategoryFilter(LiveViewModel.fallbackKey(it)) }
+            }
         }
         vm.load() // reload from DB each time the guide is opened
     }

@@ -99,4 +99,13 @@ class LiveCategoryMemoryTest {
         assertEquals(LiveKey.All, LiveCategoryMemory.guideOpening(true, "FOLDER:9", rail))
         assertEquals(LiveKey.All, LiveCategoryMemory.guideOpening(true, null, rail))
     }
+
+    @Test
+    fun `with All channels hidden the TV Guide opens on the first group that is on`() {
+        val withoutAll = rail.filterNot { it.key == LiveKey.All }
+        val first = withoutAll.first { it.key is LiveKey.Folder || it.key is LiveKey.Custom }.key
+        assertEquals(first, LiveCategoryMemory.guideOpening(true, null, withoutAll))
+        // Remembered, but turned off since: it is no longer on the rail.
+        assertEquals(first, LiveCategoryMemory.guideOpening(true, "FOLDER:9", withoutAll))
+    }
 }

@@ -233,7 +233,7 @@ val appModule = module {
     single { tv.own.owntv.features.nasbackup.NasBackup(get(), get(), get(), get(), get(), get(), get()) }
     single { tv.own.owntv.features.nasbackup.NasFinder(get()) }
     viewModelOf(::NasBackupViewModel)
-    single { tv.own.owntv.features.nasbackup.NasSync(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { tv.own.owntv.features.nasbackup.NasSync(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { tv.own.owntv.features.epg.GuideFallback(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModelOf(::EpgSourcesViewModel)
     viewModelOf(::ChannelNameCleanupViewModel)

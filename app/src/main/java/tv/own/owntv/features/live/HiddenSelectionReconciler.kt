@@ -29,6 +29,21 @@ internal suspend fun reconcileHiddenSelection(
 }
 
 /**
+ * A group turned off while it is the one selected (or selected by the app before its rail was read) is left
+ * for [LiveViewModel.fallbackKey]. [rail] carries the groups that are off beside the rail without them. A group
+ * that is in neither, such as one a refresh is rewriting, is not off and stays selected.
+ */
+internal suspend fun reconcileOffGroup(
+    rail: Flow<Pair<Set<LiveKey>, List<LiveRailItem>>?>,
+    selected: MutableStateFlow<LiveKey>,
+    isLocked: () -> Boolean,
+) = combine(rail, selected) { built, current ->
+    built?.let { (off, items) -> if (current in off) LiveViewModel.fallbackKey(items) else null }
+}.collect { next ->
+    if (!isLocked() && next != null) selected.value = next
+}
+
+/**
  * After a playlist or profile switch drops the selected folder [stale], wait for a loaded rail (not
  * [placeholder]) that no longer lists it and land on its [LiveViewModel.fallbackKey], so a hidden All
  * never picks a folder from the old playlist's rail. All when no such rail arrives within [timeoutMs].

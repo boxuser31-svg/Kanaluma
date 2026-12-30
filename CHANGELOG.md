@@ -8,14 +8,12 @@
 > issues and pull requests) and **Thanks:** (community contributors), each left out when empty. The
 > detail is in the commit itself. Sections before v5.2.2 keep their old form.
 
-## v6.0.6 — unreleased
-
-### 🐛 Fixes
-- **Tablet: tap a playlist or guide source to get Edit, Re-sync and its other buttons, and Save shows on the edit page**
-
-## v6.0.4 — unreleased
+## v6.0.6 — 2026-12-30
 
 ### ✨ New features
+- **Movies and Series play a title's trailer behind it, with a switch under Settings › Layout**
+- **Sync settings between devices through the NAS, as its own switch**
+- **A new version is passed on to the other devices through the NAS**
 - **Looks button in the menu: nine ready-made looks that set colours and layout together, with your own look one press away**
 - **Home has its own tab at the start of the top menu**
 - **Home shows new movies and new series from your own playlists, only from groups that are on**
@@ -25,6 +23,9 @@
 - **The TV Guide opens faster on a group, and reads the next channels ahead**
 
 ### 🐛 Fixes
+- **Tablet: tap a playlist or guide source to get Edit, Re-sync and its other buttons, and Save shows on the edit page**
+- **Movies and Series: posters stay where they are, and two whole rows show**
+- **The error log names the player that really failed**
 - **Keep watching on Home keeps the films and series you stopped halfway, also after watching many channels**
 - **Groups and channels you had hidden stay hidden when a device joins the NAS sync**
 - **The guide and Live TV no longer open on a group that is turned off**

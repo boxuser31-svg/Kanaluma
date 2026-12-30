@@ -8,6 +8,11 @@
 > issues and pull requests) and **Thanks:** (community contributors), each left out when empty. The
 > detail is in the commit itself. Sections before v5.2.2 keep their old form.
 
+## v6.0.6 — unreleased
+
+### 🐛 Fixes
+- **Tablet: tap a playlist or guide source to get Edit, Re-sync and its other buttons, and Save shows on the edit page**
+
 ## v6.0.3 — 2026-12-30
 
 ### ✨ New features

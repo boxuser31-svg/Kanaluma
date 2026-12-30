@@ -15,7 +15,7 @@ Kanaluma here, not there.
 - **No content:** it is a player only. It comes with no channels, playlists or subscriptions, and you are
   responsible for the sources you add.
 
-**[Download the latest version](https://github.com/boxuser31-svg/OwnTV/releases/latest)**
+**[Download the latest version](https://github.com/boxuser31-svg/Kanaluma/releases/latest)**
 
 ---
 

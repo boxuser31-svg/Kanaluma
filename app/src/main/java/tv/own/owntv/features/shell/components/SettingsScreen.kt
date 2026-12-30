@@ -2031,7 +2031,7 @@ private fun CatchupSourceValueHost(settingsVm: SettingsViewModel, src: tv.own.ow
 }
 
 /** The repository line More › About shows. */
-internal const val GITHUB_REPO = "github.com/boxuser31-svg/OwnTV"
+internal const val GITHUB_REPO = "github.com/boxuser31-svg/Kanaluma"
 
 /** The project this app is a modified version of. */
 internal const val ORIGINAL_REPO = "github.com/ahXN00/OwnTV"

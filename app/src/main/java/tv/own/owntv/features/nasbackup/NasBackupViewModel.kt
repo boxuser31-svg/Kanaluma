@@ -26,6 +26,7 @@ class NasBackupViewModel(
     private val finder: NasFinder,
     private val destination: DownloadDestination,
     private val sync: NasSync,
+    private val update: NasUpdate,
 ) : ViewModel() {
     sealed interface Step {
         data object Servers : Step
@@ -42,6 +43,10 @@ class NasBackupViewModel(
     /** A backup comes first, so what is here now can always be put back. */
     fun toggleSync() = if (sync.status.value.on) sync.turn(false) else run { nas.backUp(); sync.turn(true) }
     fun syncNow() = sync.syncNow()
+    val updateStatus = update.status
+    fun toggleUpdates() = update.turn(!update.status.value.on)
+    fun checkUpdates() = update.checkNow()
+    fun installUpdate() = update.install()
     val profiles = servers.profiles
     private val _step = MutableStateFlow<Step?>(null)
     val step = _step.asStateFlow()

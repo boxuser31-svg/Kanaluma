@@ -166,6 +166,8 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
         }
         runCatching { tv.own.owntv.features.nasbackup.NasBackup.schedule(this) }
         runCatching { GlobalContext.get().get<tv.own.owntv.features.nasbackup.NasSync>().start() }
+        runCatching { tv.own.owntv.features.nasbackup.NasUpdate.schedule(this) }
+        runCatching { GlobalContext.get().get<tv.own.owntv.features.nasbackup.NasUpdate>().start() }
         // A channel without a guide gets one from the other guide sources.
         appScope.launch { runCatching { GlobalContext.get().get<tv.own.owntv.features.epg.GuideFallback>().run() } }
         // The preloaded guides, and every guide refreshed once a day.

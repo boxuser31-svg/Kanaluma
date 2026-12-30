@@ -4,6 +4,7 @@ import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2CreateOptions
 import com.hierynomus.mssmb2.SMB2Dialect
+import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.security.bc.BCSecurityProvider
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
@@ -11,6 +12,7 @@ import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.share.DiskShare
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +30,7 @@ import tv.own.owntv.core.download.DownloadServerProfileStore
 import tv.own.owntv.core.network.StreamHeaders
 
 /**
- * Writes and deletes one small file on a saved server. Core reads and lists these servers but keeps its own
+ * Writes, fetches and deletes one file on a saved server. Core reads and lists these servers but keeps its own
  * upload to itself, so this does the same with the same rules: a hidden partial file renamed into place,
  * never over an existing one, no redirects, and SMB only when signed, or encrypted for `smb3://`.
  */
@@ -67,6 +69,41 @@ class NasUpload(http: OkHttpClient, private val server: DownloadServer, private 
             runCatching { call(from, auth, "DELETE") }
             throw e
         }
+    }
+
+    /** Streams a file of the server into [to]; false when [goOn] said to stop. Core only reads small files, whole. */
+    suspend fun get(profile: DownloadServerProfile, folders: List<String>, name: String, to: File, goOn: () -> Boolean): Boolean {
+        fun copy(from: InputStream): Boolean {
+            val buffer = ByteArray(SMB_CHUNK)
+            to.outputStream().use { out ->
+                while (true) {
+                    if (!goOn()) return false
+                    val n = from.read(buffer)
+                    if (n < 0) return true
+                    out.write(buffer, 0, n)
+                }
+            }
+        }
+        var whole = false
+        if (profile.smb) {
+            val password = servers.password(profile)
+            runInterruptible(Dispatchers.IO) {
+                smb(profile, password) { share, path ->
+                    share.openFile(path(folders + name), setOf(AccessMask.GENERIC_READ), null, setOf(SMB2ShareAccess.FILE_SHARE_READ), SMB2CreateDisposition.FILE_OPEN, setOf(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE))
+                        .use { remote -> whole = remote.inputStream.use(::copy) }
+                }
+            }
+        } else {
+            val request = Request.Builder().url(url(profile, folders + name))
+            authorization(profile).forEach { (k, v) -> request.header(k, v) }
+            runInterruptible(Dispatchers.IO) {
+                client.newCall(request.build()).execute().use {
+                    if (!it.isSuccessful) throw IOException("HTTP ${it.code}")
+                    whole = copy(it.body.byteStream())
+                }
+            }
+        }
+        return whole
     }
 
     suspend fun delete(profile: DownloadServerProfile, folders: List<String>, name: String) {

@@ -62,6 +62,7 @@ internal fun NasBackupCard(backupVm: BackupViewModel, onRestoreFile: (File) -> U
     val busy by vm.busy.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val sync by vm.syncStatus.collectAsStateWithLifecycle()
+    val update by vm.updateStatus.collectAsStateWithLifecycle()
     val server = servers.firstOrNull { it.id == config.serverId }
     val usable = server != null && !server.readOnly
     val first = remember { FocusRequester() }
@@ -119,6 +120,12 @@ internal fun NasBackupCard(backupVm: BackupViewModel, onRestoreFile: (File) -> U
                 BackupTool(stringResource(R.string.nas_backup_change), OwnTVIcon.FOLDER, onClick = vm::setUp)
                 BackupTool(stringResource(if (sync.on) R.string.nas_sync_on else R.string.nas_sync_off), OwnTVIcon.SWAP, onClick = vm::toggleSync)
                 if (sync.on) BackupTool(stringResource(R.string.nas_sync_now), OwnTVIcon.REFRESH, onClick = vm::syncNow)
+                BackupTool(stringResource(if (update.on) R.string.nas_update_on else R.string.nas_update_off), OwnTVIcon.DOWNLOADS, onClick = vm::toggleUpdates)
+                if (update.on) {
+                    val ready = update.ready
+                    if (ready != null) BackupTool(stringResource(R.string.nas_update_install, ready), OwnTVIcon.DOWNLOADS, onClick = vm::installUpdate)
+                    else BackupTool(stringResource(R.string.nas_update_check), OwnTVIcon.REFRESH, onClick = vm::checkUpdates)
+                }
             } else {
                 BackupTool(stringResource(R.string.nas_backup_set_up), OwnTVIcon.ADD, Modifier.focusRequester(first), vm::setUp)
                 BackupTool(stringResource(R.string.nas_backup_restore), OwnTVIcon.REFRESH, onClick = vm::restore)
@@ -126,6 +133,7 @@ internal fun NasBackupCard(backupVm: BackupViewModel, onRestoreFile: (File) -> U
         }
         if (config.ready) {
             Text(syncLine(sync), style = stageText(16, 500), color = if (sync.problem != null && !sync.busy) StageColors.Warn else body, modifier = Modifier.padding(top = 12.mpx))
+            Text(updateLine(update), style = stageText(16, 500), color = if (update.problem != null && !update.busy) StageColors.Warn else body, modifier = Modifier.padding(top = 6.mpx))
         }
     }
 
@@ -187,6 +195,26 @@ private fun syncLine(sync: NasSyncStatus): String = when {
     else -> pluralStringResource(
         R.plurals.nas_sync_devices, sync.devices, java.text.NumberFormat.getIntegerInstance().format(sync.devices),
         DateUtils.getRelativeTimeSpanString(sync.lastAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString(),
+    )
+}
+
+@Composable
+private fun updateLine(update: NasUpdateStatus): String {
+    val ready = update.ready
+    return stringResource(
+        when {
+            !update.on -> R.string.nas_update_intro
+            update.busy -> R.string.nas_update_busy
+            update.problem == NasUpdateProblem.UNREACHABLE -> R.string.nas_sync_unreachable
+            update.problem == NasUpdateProblem.IN_USE -> R.string.nas_update_in_use
+            update.problem == NasUpdateProblem.NO_SPACE -> R.string.nas_update_no_space
+            update.problem == NasUpdateProblem.WRONG_FILE -> R.string.nas_update_wrong_file
+            update.problem == NasUpdateProblem.REFUSED -> R.string.nas_update_refused
+            update.problem != null -> R.string.nas_update_failed
+            ready != null -> return stringResource(R.string.nas_update_ready, ready)
+            update.shared -> return stringResource(R.string.nas_update_shared, tv.own.owntv.BuildConfig.VERSION_NAME)
+            else -> R.string.nas_update_intro
+        },
     )
 }
 

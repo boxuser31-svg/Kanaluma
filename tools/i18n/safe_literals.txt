@@ -305,6 +305,11 @@
 2	technical	app/src/main/java/tv/own/owntv/features/movies/MoviesScreen.kt	tmdb_details
 1	url	app/src/main/java/tv/own/owntv/features/movies/MoviesScreen.kt	w1280
 1	technical	app/src/main/java/tv/own/owntv/features/movies/MoviesScreen.kt	·
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/ApkInstaller.kt	$ACTION.$id
+1	log	app/src/main/java/tv/own/owntv/features/nasbackup/ApkInstaller.kt	ApkInstaller
+1	log	app/src/main/java/tv/own/owntv/features/nasbackup/ApkInstaller.kt	install refused status=$status message=${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/ApkInstaller.kt	kanaluma-update
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/ApkInstaller.kt	tv.own.owntv.NAS_UPDATE_STATUS
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/LookBackup.kt	${file.name}.look
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/LookBackup.kt	colour
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/LookBackup.kt	look
@@ -399,6 +404,23 @@
 1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	yyyyMMdd-HHmmss
 1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	{
 1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	}
+1	file-path	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	${app.code}.apk
+2	log	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	App incomplete
+1	log	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	App not found after upload
+3	compiler	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	DEPRECATION
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	KanalumaApp_${abi}_${code}_$version.apk
+1	regex	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	KanalumaApp_(arm|x86)_([0-9]{1,9})_([0-9]+(?:\\.[0-9]+){1,3})\\.apk
+1	log	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	NAS update failed: ${e.javaClass.simpleName}
+1	log	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	NasUpdate
+1	log	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	No server
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	arm
+1	file-path	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	nas-update
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	nas-update-check
+1	preference-key	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	nas_update
+1	preference-key	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	on
+1	preference-key	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	refused
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	x86
+1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpdate.kt	x86_64
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	\0
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	.owntv-${UUID.randomUUID()}.part
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	/
@@ -406,7 +428,7 @@
 2	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	DELETE
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	Destination
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	F
-1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	HTTP ${it.code}
+2	log	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	HTTP ${it.code}
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	MOVE
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	Overwrite
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	PUT

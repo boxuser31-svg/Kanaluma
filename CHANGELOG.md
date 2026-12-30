@@ -8,6 +8,14 @@
 > issues and pull requests) and **Thanks:** (community contributors), each left out when empty. The
 > detail is in the commit itself. Sections before v5.2.2 keep their old form.
 
+## v6.0.3 — 2026-12-30
+
+### ✨ New features
+- **A channel without a guide is looked up in the other guide sources, in your order**
+- **Guide sources in the guide: change their order and sync one or all of them there**
+- **Switch guide lists the guides of every source, with what each has on now**
+- **Sync devices through the NAS: playlists, favourites, history, positions and guide choices**
+
 ## v6.0.2 — 2026-12-30
 
 ### ✨ New features

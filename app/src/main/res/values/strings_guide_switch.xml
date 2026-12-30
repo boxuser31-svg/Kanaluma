@@ -2,9 +2,22 @@
 <resources>
     <string name="guide_switch_button">Switch guide</string>
     <string name="guide_switch_title">Guide for %1$s</string>
-    <string name="guide_switch_hint">Pick the one that matches what is on. It is used straight away.</string>
+    <string name="guide_switch_hint">From all your guide sources. Pick the one that matches what is on; it is used straight away.</string>
+    <string name="guide_switch_in_use">In use now</string>
+    <string name="guide_switch_other">Other guides</string>
     <string name="guide_switch_now">Now: %1$s</string>
-    <string name="guide_switch_nothing">Nothing loaded yet</string>
+    <string name="guide_switch_loading">Loading…</string>
+    <string name="guide_switch_nothing">Nothing on now</string>
     <string name="guide_switch_automatic">Use automatic</string>
-    <string name="guide_switch_match_all">Auto-match all channels</string>
+    <string name="guide_sources_title">Guide sources</string>
+    <string name="guide_sources_hint">The guide at the top is used first. The arrows change the order.</string>
+    <string name="guide_sources_fallback">No guide for a channel? Look in the other sources</string>
+    <string name="guide_sources_sync">Sync</string>
+    <string name="guide_sources_sync_all">Sync all now</string>
+    <string name="guide_sources_match_all">Auto-match all channels</string>
+    <string name="guide_sources_syncing">Syncing…</string>
+    <string name="guide_sources_waiting">Waiting to sync</string>
+    <string name="guide_sources_failed">The last sync failed</string>
+    <string name="guide_sources_synced">Synced %1$s</string>
+    <string name="guide_sources_never">Not synced yet</string>
 </resources>

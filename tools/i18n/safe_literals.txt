@@ -131,6 +131,21 @@
 1	preference-key	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	open_epg_added
 1	preference-key	app/src/main/java/tv/own/owntv/features/epg/GuideAutoSync.kt	preloaded_guides
 1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideCore.kt	tnum
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideFallback.kt	,
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideFallback.kt	GuideFallback
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideFallback.kt	alone
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideFallback.kt	asked_
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideFallback.kt	at
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideFallback.kt	empty
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideFallback.kt	fallback
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideFallback.kt	found
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideFallback.kt	guide fallback failed
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideFallback.kt	guide fallback searched=${search.size} given=${changed.size} cleared=${clear.size}
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideFallback.kt	guide_fallback
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideFallback.kt	id
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideFallback.kt	on
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideFallback.kt	order_
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideFallback.kt	state_
 1	empty	app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt	\0
 1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt	EEEdMMM
 1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt	tnum
@@ -335,6 +350,54 @@
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasFinder.kt	$prefix.$it
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasFinder.kt	_smb._tcp.
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasFinder.kt	smb://$host/$it
+1	empty	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	\0
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	%02x
+2	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	,
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	.own
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	:
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	KanalumaSync_
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	NAS sync failed: ${e.javaClass.simpleName}
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	NasSync
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	No password
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	No server
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	SHA-256
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	Too large
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	[
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	]
+3	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	_
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	_at_
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	a device's file was not merged: ${e.javaClass.simpleName}
+2	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	crypto
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	ct
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	cust_
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	customizations
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	defaultSourceId
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	epgAutoRefresh
+2	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	epgMatch
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	epgSources
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	epgUseLogos
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	hideNewCategories
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	hlsSupported
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	homeConfigs
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	iv
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	kanalumaChanged
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	last
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	lastError
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	lastSyncAt
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	maxConnections
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	maxConnectionsProbedAt
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	merged_${group}_$device
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	nas-sync/${UUID.randomUUID()}
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	nas_sync
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	on
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	playlistAutoRefresh
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	restore
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	said_
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	sources
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	tmdbOverrides
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	yyyyMMdd-HHmmss
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	{
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasSync.kt	}
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	\0
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	.owntv-${UUID.randomUUID()}.part
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasUpload.kt	/

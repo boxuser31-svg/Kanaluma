@@ -420,6 +420,7 @@ fun EpgScreen(
     var offsetChannel by remember { mutableStateOf<ChannelEntity?>(null) }
     var orderOpen by remember { mutableStateOf(false) }
     var dayOpen by remember { mutableStateOf(false) }
+    var sourcesOpen by remember { mutableStateOf(false) }
     var sheetOpen by remember { mutableStateOf(false) }
     var sheetHadFocus by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
@@ -428,7 +429,7 @@ fun EpgScreen(
     // Where focus goes back to when an overlay closes: the control or button that opened it.
     var returnTo by remember { mutableStateOf<(() -> Unit)?>(null) }
     val anyOverlay = menuFor != null || detailsFor != null || channelMenuFor != null || recordMenuFor != null || matchingChannel != null ||
-        offsetChannel != null || orderOpen || dayOpen || review.isNotEmpty()
+        offsetChannel != null || orderOpen || dayOpen || sourcesOpen || review.isNotEmpty()
     var hadOverlay by remember { mutableStateOf(false) }
     LaunchedEffect(anyOverlay) {
         if (anyOverlay) { hadOverlay = true; return@LaunchedEffect }
@@ -656,8 +657,8 @@ fun EpgScreen(
             } else {
                 // Another guide for the channel on top; matching them all by name is inside.
                 StageTool(
-                    text = stringResource(if (topChannel != null) R.string.guide_switch_button else R.string.content_epg_match_button), icon = OwnTVIcon.SPARKLE,
-                    onClick = { if (topChannel != null) { returnTo = { runCatching { switchTool.requestFocus() } }; matchingChannel = topChannel } else vm.autoMatchEpg() },
+                    text = stringResource(if (topChannel != null) R.string.guide_switch_button else R.string.guide_sources_title), icon = OwnTVIcon.SPARKLE,
+                    onClick = { if (topChannel != null) { returnTo = { runCatching { switchTool.requestFocus() } }; matchingChannel = topChannel } else sourcesOpen = true },
                     modifier = Modifier.focusRequester(switchTool),
                 )
             }
@@ -916,8 +917,9 @@ fun EpgScreen(
         )
     }
     matchingChannel?.let { channel ->
-        GuideSwitchDialog(vm, channel, onAutoMatchAll = vm::autoMatchEpg, onDismiss = { matchingChannel = null })
+        GuideSwitchDialog(vm, channel, onSources = { sourcesOpen = true }, onDismiss = { matchingChannel = null })
     }
+    if (sourcesOpen) GuideSourcesDialog(onAutoMatchAll = vm::autoMatchEpg, onDismiss = { sourcesOpen = false })
     if (review.isNotEmpty()) {
         val includeLogos by vm.includeGuideLogos.collectAsStateWithLifecycle()
         val settingsVm: tv.own.owntv.features.settings.SettingsViewModel = koinViewModel()

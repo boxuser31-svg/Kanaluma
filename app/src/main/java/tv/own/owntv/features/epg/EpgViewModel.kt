@@ -119,6 +119,7 @@ class EpgViewModel(
     private val historyDao: tv.own.owntv.core.database.dao.HistoryDao,
     private val reminderManager: tv.own.owntv.core.reminder.ReminderManager,
     private val archiveGuide: tv.own.owntv.core.epg.ArchiveGuideFiller,
+    private val guideFallback: GuideFallback,
 ) : ViewModel() {
 
     /** The categories' search text, held here so it survives the player (see LiveViewModel). */
@@ -695,6 +696,7 @@ class EpgViewModel(
     fun setEpgMatch(channel: ChannelEntity, epgChannelId: String?) {
         viewModelScope.launch {
             val pid = settings.activeProfileId.first()
+            guideFallback.userChose(pid, CustomizeKeys.channel(channel), epgChannelId?.takeIf { it.isNotBlank() })
             if (!epgChannelId.isNullOrBlank()) {
                 matchInBackground(pid, mapOf(CustomizeKeys.channel(channel) to epgChannelId))
             } else {
@@ -1168,20 +1170,30 @@ class EpgViewModel(
         return guideCandidates.forPicker(channelName, query)
     }
 
-    /** Switch guide's list for [channel]: the guides whose name is like its own, and always [current]. */
+    /**
+     * Switch guide's list for [channel]: from every guide source the guides whose name is most like its own, the
+     * source with the best one first, and [current] before them all.
+     */
     suspend fun guideChoices(channel: ChannelEntity, query: String, current: String?): List<GuideChoice> = withContext(Dispatchers.IO) {
-        val found = availableEpgChannels(channel.name, query).take(GUIDE_CHOICES)
-        val ids = (listOfNotNull(current?.takeIf { query.isBlank() }) + found.map { it.epgChannelId }).distinct()
-        if (ids.isEmpty()) return@withContext emptyList()
-        val now = System.currentTimeMillis()
-        val feedNames = epgSourceStore.getAll().associate { it.id to it.name }
-        val onNow = epgDao.programmeSummariesForChannels(ids, now, now + 1).groupBy { it.epgChannelId }
-        val names = found.associate { it.epgChannelId to it.displayName }
-        ids.map { id ->
-            val feeds = (epgDao.feedsCarrying(listOf(id)) + onNow[id].orEmpty().map { it.sourceId }).distinct()
-            GuideChoice(id, names[id] ?: id, feeds.mapNotNull { feedNames[it] ?: sourceDao.getById(it)?.name }, onNow[id]?.firstOrNull()?.title)
-        }
+        currentProfileId() ?: return@withContext emptyList()
+        val found = guideCandidates.forPicker(channel.name, query, resultLimit = GUIDE_CHOICES)
+        val feeds = epgSourceStore.getAll().map { it.id to it.name } + sourceDao.getAllOnce().map { it.id to it.name }
+        val idsOf = feeds.map { (id, name) -> name to epgDao.epgChannelIdsForSource(id).toHashSet() }
+        fun choice(id: String, name: String?) = GuideChoice(id, name ?: id, idsOf.firstOrNull { id in it.second }?.first)
+        val perFeed = if (query.isBlank()) CHOICES_PER_FEED else CHOICES_PER_FEED * 3
+        val now = found.firstOrNull { it.epgChannelId.equals(current, ignoreCase = true) }
+        listOfNotNull(current?.takeIf { query.isBlank() }?.let { choice(it, now?.displayName).copy(inUse = true) }) +
+            perSource(found.filterNot { it.epgChannelId.equals(current, ignoreCase = true) && query.isBlank() }.map { choice(it.epgChannelId, it.displayName) }, perFeed)
     }
+
+    /** What each of [ids] says is on now. */
+    suspend fun onNow(ids: List<String>): Map<String, String> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        ids.chunked(400).flatMap { epgDao.programmeSummariesForChannels(it, now, now + 1) }.groupBy { it.epgChannelId }.mapValues { it.value.first().title }
+    }
+
+    /** Reads the programmes of [ids] from the last guide downloads: only guides a channel uses are stored. */
+    suspend fun loadGuides(ids: Set<String>) = guideFallback.load(ids)
 
     private suspend fun currentProfileId(): Long? {
         val preferred = settings.activeProfileId.first()
@@ -1196,8 +1208,9 @@ class EpgViewModel(
         // longest observed gap with room to spare; a background refresh showing up ten seconds after
         // it settles is not something anyone is waiting on.
         private const val GUIDE_DATA_SETTLE_MS = 10_000L
-        /** Switch guide lists this many: past the best name matches the search is quicker. */
-        private const val GUIDE_CHOICES = 40
+        /** Enough that a source with few channels is in there too; Switch guide then shows [CHOICES_PER_FEED] of each. */
+        private const val GUIDE_CHOICES = 1_500
+        private const val CHOICES_PER_FEED = 6
         private const val HALF_HOUR_MS = 30L * 60 * 1000
         private const val GUIDE_VISIBLE_PAST_MS = 2L * 60 * 60 * 1000
         // How many guide rows to keep read. A screen shows ~8; this is generous enough that scrolling

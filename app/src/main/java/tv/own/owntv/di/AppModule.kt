@@ -198,9 +198,10 @@ val appModule = module {
     viewModelOf(::FolderSubtitleViewModel)
     viewModelOf(::DownloadsViewModel)
     viewModelOf(::RecordingsViewModel)
-    // 20 constructor parameters — spelled out like LiveViewModel, near the edge of what viewModelOf generates.
+    // 21 constructor parameters — spelled out like LiveViewModel, near the edge of what viewModelOf generates.
     viewModel {
         EpgViewModel(
+            get(),
             get(),
             get(),
             get(),
@@ -232,6 +233,8 @@ val appModule = module {
     single { tv.own.owntv.features.nasbackup.NasBackup(get(), get(), get(), get(), get(), get(), get()) }
     single { tv.own.owntv.features.nasbackup.NasFinder(get()) }
     viewModelOf(::NasBackupViewModel)
+    single { tv.own.owntv.features.nasbackup.NasSync(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { tv.own.owntv.features.epg.GuideFallback(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModelOf(::EpgSourcesViewModel)
     viewModelOf(::ChannelNameCleanupViewModel)
     // The counts the More rows and the Favourites / History tabs carry.

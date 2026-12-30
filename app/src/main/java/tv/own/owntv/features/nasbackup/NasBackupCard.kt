@@ -24,6 +24,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,6 +61,7 @@ internal fun NasBackupCard(backupVm: BackupViewModel, onRestoreFile: (File) -> U
     val step by vm.step.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
+    val sync by vm.syncStatus.collectAsStateWithLifecycle()
     val server = servers.firstOrNull { it.id == config.serverId }
     val usable = server != null && !server.readOnly
     val first = remember { FocusRequester() }
@@ -115,10 +117,15 @@ internal fun NasBackupCard(backupVm: BackupViewModel, onRestoreFile: (File) -> U
                 BackupTool(stringResource(R.string.nas_backup_restore), OwnTVIcon.REFRESH, onClick = vm::restore)
                 BackupTool(stringResource(if (config.daily) R.string.nas_backup_daily_on else R.string.nas_backup_daily_off), OwnTVIcon.CLOCK, onClick = vm::toggleDaily)
                 BackupTool(stringResource(R.string.nas_backup_change), OwnTVIcon.FOLDER, onClick = vm::setUp)
+                BackupTool(stringResource(if (sync.on) R.string.nas_sync_on else R.string.nas_sync_off), OwnTVIcon.SWAP, onClick = vm::toggleSync)
+                if (sync.on) BackupTool(stringResource(R.string.nas_sync_now), OwnTVIcon.REFRESH, onClick = vm::syncNow)
             } else {
                 BackupTool(stringResource(R.string.nas_backup_set_up), OwnTVIcon.ADD, Modifier.focusRequester(first), vm::setUp)
                 BackupTool(stringResource(R.string.nas_backup_restore), OwnTVIcon.REFRESH, onClick = vm::restore)
             }
+        }
+        if (config.ready) {
+            Text(syncLine(sync), style = stageText(16, 500), color = if (sync.problem != null && !sync.busy) StageColors.Warn else body, modifier = Modifier.padding(top = 12.mpx))
         }
     }
 
@@ -166,6 +173,21 @@ internal fun NasBackupCard(backupVm: BackupViewModel, onRestoreFile: (File) -> U
             StageButton(stringResource(R.string.nas_backup_other_folder), onClick = vm::showServers, height = 56.mpx, textSize = 19, modifier = Modifier.padding(top = 18.mpx).then(if (at.files.isEmpty()) Modifier.focusRequester(focus) else Modifier))
         }
     }
+}
+
+@Composable
+private fun syncLine(sync: NasSyncStatus): String = when {
+    !sync.on -> stringResource(R.string.nas_sync_intro)
+    sync.busy -> stringResource(R.string.nas_sync_busy)
+    sync.problem == NasSyncProblem.PASSWORD -> stringResource(R.string.nas_sync_password)
+    sync.problem == NasSyncProblem.UNREACHABLE -> stringResource(R.string.nas_sync_unreachable)
+    sync.problem != null -> stringResource(R.string.nas_sync_failed)
+    sync.otherNames -> stringResource(R.string.nas_sync_names)
+    sync.devices == 0 -> stringResource(R.string.nas_sync_alone)
+    else -> pluralStringResource(
+        R.plurals.nas_sync_devices, sync.devices, java.text.NumberFormat.getIntegerInstance().format(sync.devices),
+        DateUtils.getRelativeTimeSpanString(sync.lastAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString(),
+    )
 }
 
 @Composable

@@ -16,7 +16,7 @@
     <string name="nas_backup_servers">Type an address or edit a server</string>
     <string name="nas_backup_servers_line">Your NAS address, for example smb://192.168.1.10/share. Leave Read only off</string>
     <string name="nas_backup_folder">Backup folder</string>
-    <string name="nas_backup_password_body">The backups hold your playlist logins, so they are locked with this password. You need it to restore, and nobody can recover it for you.</string>
+    <string name="nas_backup_password_body">The backups hold your playlist logins, so they are locked with this password. You need it to restore, and nobody can recover it for you. To keep devices in sync, use the same password on each.</string>
     <string name="nas_backup_password_short">Use at least 6 characters</string>
     <string name="nas_backup_choose_file">Which backup?</string>
     <string name="nas_backup_other_folder">Look in another folder</string>
@@ -33,4 +33,18 @@
     <string name="nas_backup_share">Shared folder</string>
     <string name="nas_backup_sign_in_missing">Enter the shared folder and the username</string>
     <string name="nas_backup_connect">Connect</string>
+    <string name="nas_sync_on">Sync devices: on</string>
+    <string name="nas_sync_off">Sync devices: off</string>
+    <string name="nas_sync_now">Sync now</string>
+    <string name="nas_sync_intro">Turn on Sync devices to keep playlists, favourites, history and guide choices the same on every device. Choose the same folder and password on each one.</string>
+    <string name="nas_sync_busy">Syncing with your other devices…</string>
+    <string name="nas_sync_alone">Sync is on. No other device in this folder yet: set up the same folder and password on it and turn on Sync devices</string>
+    <string name="nas_sync_names">Another device syncs here, but its profile has a different name. Give both profiles the same name to sync them</string>
+    <string name="nas_sync_password">Another device uses a different password here. Use the same one on every device</string>
+    <string name="nas_sync_unreachable">Could not reach the NAS. It is tried again by itself</string>
+    <string name="nas_sync_failed">The last sync did not finish. It is tried again by itself</string>
+    <plurals name="nas_sync_devices">
+        <item quantity="one">In sync with %1$s other device · %2$s</item>
+        <item quantity="other">In sync with %1$s other devices · %2$s</item>
+    </plurals>
 </resources>

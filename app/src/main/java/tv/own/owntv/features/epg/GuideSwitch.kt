@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +39,7 @@ import tv.own.owntv.ui.components.OwnTVSpinner
 import tv.own.owntv.ui.components.onTouchTap
 import tv.own.owntv.ui.components.trapAllFocusExit
 import tv.own.owntv.ui.stage.StageButton
+import tv.own.owntv.ui.stage.StageGroupLabel
 import tv.own.owntv.ui.stage.StageMenu
 import tv.own.owntv.ui.stage.StageMenuHeader
 import tv.own.owntv.ui.theme.StageRadii
@@ -49,33 +50,40 @@ import tv.own.owntv.ui.theme.mpx
 import tv.own.owntv.ui.theme.stageAccent
 import tv.own.owntv.ui.theme.stageText
 
-/** A guide a channel can use: the feeds that carry it, and what it says is on now (null = nothing stored yet). */
-data class GuideChoice(val epgChannelId: String, val name: String, val feeds: List<String>, val nowTitle: String?)
+/** A guide a channel can use, and the guide source it is in. */
+data class GuideChoice(val epgChannelId: String, val name: String, val feed: String?, val inUse: Boolean = false)
 
-/** [current] first, so the guide in use is always in sight; the rest keep their order, best name match first. */
-internal fun currentFirst(choices: List<GuideChoice>, current: String?): List<GuideChoice> =
-    choices.sortedByDescending { it.epgChannelId.equals(current, ignoreCase = true) }
+/** The best [each] of every source, kept together, the source with the best one first; [ranked] is best first. */
+internal fun perSource(ranked: List<GuideChoice>, each: Int): List<GuideChoice> =
+    ranked.groupBy { it.feed }.values.flatMap { it.take(each) }
 
 /**
- * Switch guide: every guide that could belong to [channel], with its source and what it has on now, so the
+ * Switch guide: every guide that could belong to [channel], by source, with what it has on now, so the
  * right one is recognised by comparing it with the picture. A pick is used at once and the list stays open,
  * so the next one is one press away when it was wrong too.
  */
 @Composable
-internal fun GuideSwitchDialog(vm: EpgViewModel, channel: ChannelEntity, onAutoMatchAll: () -> Unit, onDismiss: () -> Unit) {
+internal fun GuideSwitchDialog(vm: EpgViewModel, channel: ChannelEntity, onSources: () -> Unit, onDismiss: () -> Unit) {
     val automatic = channel.epgChannelId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
     var manual by remember(channel.id) { mutableStateOf(vm.currentEpgMatch(channel)) }
     val inUse = manual ?: automatic
     val openedOn = remember(channel.id) { inUse }
     var query by remember { mutableStateOf("") }
     var choices by remember { mutableStateOf<List<GuideChoice>?>(null) }
-    // Read again a few times after a pick: a guide used for the first time is filled in the background.
-    LaunchedEffect(query, manual) {
-        delay(if (choices == null) 0 else 250)
-        repeat(RELOADS) {
-            choices = currentFirst(runCatching { vm.guideChoices(channel, query, openedOn) }.getOrDefault(choices.orEmpty()), openedOn)
-            delay(RELOAD_MS)
-        }
+    var onNow by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(query) {
+        if (choices != null) delay(400)
+        loading = true
+        val list = runCatching { vm.guideChoices(channel, query, openedOn) }.getOrDefault(emptyList())
+        choices = list
+        val ids = list.map { it.epgChannelId }
+        onNow = onNow + vm.onNow(ids)
+        // The rest is read from the last downloads, which takes a while: the list is already there to use.
+        val missing = ids.filterNot(onNow::containsKey).toSet()
+        runCatching { vm.loadGuides(missing) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+        onNow = onNow + vm.onNow(ids)
+        loading = false
     }
     val first = remember { FocusRequester() }
     val search = remember { FocusRequester() }
@@ -110,18 +118,25 @@ internal fun GuideSwitchDialog(vm: EpgViewModel, channel: ChannelEntity, onAutoM
                         if (query.isBlank()) stringResource(R.string.content_no_epg_data) else stringResource(R.string.content_no_guide_channels, query),
                         style = stageText(18, 500), color = StageColors.Muted, modifier = Modifier.padding(horizontal = 14.mpx, vertical = 18.mpx),
                     )
-                    else -> LazyColumn(Modifier.fillMaxWidth().padding(top = 8.mpx).heightIn(max = 440.mpx)) {
-                        items(list, key = { it.epgChannelId }) { choice ->
-                            GuideChoiceRow(
-                                choice, used = choice.epgChannelId.equals(inUse, ignoreCase = true),
-                                onClick = { manual = choice.epgChannelId; vm.setEpgMatch(channel, choice.epgChannelId) },
-                                modifier = if (choice == list.first()) Modifier.focusRequester(first) else Modifier,
-                            )
+                    else -> LazyColumn(Modifier.fillMaxWidth().padding(top = 8.mpx).heightIn(max = 520.mpx)) {
+                        itemsIndexed(list, key = { _, c -> c.epgChannelId }) { i, choice ->
+                            Column {
+                                val before = list.getOrNull(i - 1)
+                                if (before == null || before.inUse || before.feed != choice.feed) {
+                                    StageGroupLabel(if (choice.inUse) stringResource(R.string.guide_switch_in_use) else choice.feed ?: stringResource(R.string.guide_switch_other))
+                                }
+                                GuideChoiceRow(
+                                    choice, nowTitle = onNow[choice.epgChannelId], loading = loading,
+                                    used = choice.epgChannelId.equals(inUse, ignoreCase = true),
+                                    onClick = { manual = choice.epgChannelId; vm.setEpgMatch(channel, choice.epgChannelId) },
+                                    modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                                )
+                            }
                         }
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 14.mpx), horizontalArrangement = Arrangement.spacedBy(12.mpx, Alignment.End)) {
-                    StageButton(stringResource(R.string.guide_switch_match_all), onClick = { onDismiss(); onAutoMatchAll() }, height = 56.mpx, textSize = 18)
+                    StageButton(stringResource(R.string.guide_sources_title), onClick = { onDismiss(); onSources() }, icon = OwnTVIcon.LIST, height = 56.mpx, textSize = 18)
                     if (manual != null) {
                         StageButton(stringResource(R.string.guide_switch_automatic), onClick = { manual = null; vm.setEpgMatch(channel, null) }, height = 56.mpx, textSize = 18)
                     }
@@ -133,7 +148,7 @@ internal fun GuideSwitchDialog(vm: EpgViewModel, channel: ChannelEntity, onAutoM
 }
 
 @Composable
-private fun GuideChoiceRow(choice: GuideChoice, used: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun GuideChoiceRow(choice: GuideChoice, nowTitle: String?, loading: Boolean, used: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val a = stageAccent
     StageSurface(onClick = onClick, radius = StageRadii.MenuItem, modifier = modifier.fillMaxWidth().height(70.mpx)) { focused ->
         val on = if (focused) a.onAccent else null
@@ -143,12 +158,12 @@ private fun GuideChoiceRow(choice: GuideChoice, used: Boolean, onClick: () -> Un
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    choice.nowTitle?.let { stringResource(R.string.guide_switch_now, it) } ?: stringResource(R.string.guide_switch_nothing),
-                    style = stageText(19, 700), color = on ?: if (choice.nowTitle == null) StageColors.Dim else StageColors.Text,
+                    nowTitle?.let { stringResource(R.string.guide_switch_now, it) } ?: stringResource(if (loading) R.string.guide_switch_loading else R.string.guide_switch_nothing),
+                    style = stageText(19, 700), color = on ?: if (nowTitle == null) StageColors.Dim else StageColors.Text,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    (listOf(choice.name) + choice.feeds).joinToString(" · "),
+                    if (choice.inUse && choice.feed != null) choice.name + " · " + choice.feed else choice.name,
                     style = stageText(15, 600), color = on ?: StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -156,6 +171,3 @@ private fun GuideChoiceRow(choice: GuideChoice, used: Boolean, onClick: () -> Un
         }
     }
 }
-
-private const val RELOADS = 8
-private const val RELOAD_MS = 4_000L

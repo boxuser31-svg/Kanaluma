@@ -371,6 +371,7 @@ dependencies {
     implementation(libs.androidx.tvprovider)
 
     // Lifecycle / Navigation
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)

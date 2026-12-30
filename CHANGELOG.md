@@ -8,6 +8,11 @@
 > issues and pull requests) and **Thanks:** (community contributors), each left out when empty. The
 > detail is in the commit itself. Sections before v5.2.2 keep their old form.
 
+## v6.0.4 — unreleased
+
+### ✨ New features
+- **Looks button in the menu: eight ready-made looks that set colours and layout together, with your own look one press away**
+
 ## v6.0.3 — 2026-12-30
 
 ### ✨ New features

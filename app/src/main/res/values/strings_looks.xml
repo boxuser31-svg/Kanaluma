@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="looks_title">Looks</string>
+    <string name="looks_body">One press changes the colours and the layout together. Your own settings are kept as My own look.</string>
+    <string name="looks_own">My own look</string>
+    <string name="looks_own_line">Your settings, always kept</string>
+    <string name="looks_kanaluma">Kanaluma</string>
+    <string name="looks_kanaluma_line">Royal blue, tabs on top</string>
+    <string name="looks_slate_grid">Slate Grid</string>
+    <string name="looks_slate_grid_line">Flat grey, full-width guide</string>
+    <string name="looks_aurora">Aurora</string>
+    <string name="looks_aurora_line">Groups beside the guide</string>
+    <string name="looks_classic_list">Classic List</string>
+    <string name="looks_classic_list_line">Groups, channels, picture</string>
+    <string name="looks_classic_guide">Classic Guide</string>
+    <string name="looks_classic_guide_line">Blue cable-box guide</string>
+    <string name="looks_midnight">Midnight</string>
+    <string name="looks_midnight_line">Black, menu at the side</string>
+    <string name="looks_retro_text">Retro Text</string>
+    <string name="looks_retro_text_line">Bright text on black</string>
+    <string name="looks_daylight">Daylight</string>
+    <string name="looks_daylight_line">Light and warm</string>
+</resources>

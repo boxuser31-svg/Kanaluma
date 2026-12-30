@@ -80,6 +80,9 @@ data class StagePalette(
     val pageBottom: Color = Color(0xFF070A10),
     /** The dark page with Background set to Plain. */
     val pagePlain: Color = Color(0xFF070B0A),
+    /** The two fixed soft lights over the dark page. */
+    val lightWarm: Color = Color(255, 160, 120),
+    val lightCool: Color = Color(96, 120, 255),
 ) {
     /** The one "idle control fill" everywhere: tools, search fields, segmented. */
     val controlFill: Color get() = ink.copy(alpha = 0.06f)
@@ -185,6 +188,7 @@ data class StagePalette(
             keycap = Color.White,
             chipWarnText = Color(0xFF9A5A08),
             chipWarnFill = Color(184, 100, 10).copy(alpha = 0.12f),
+            pagePlain = Color(0xFFF4F7F5),
         )
     }
 }
@@ -254,6 +258,9 @@ fun stageTone(dark: Color, light: Color): Color = if (LocalStagePalette.current.
 @Composable
 @ReadOnlyComposable
 fun stageShadow(alpha: Float): Color = LocalStagePalette.current.shadow(alpha)
+
+/** A round corner as the look that is on wants it: squarer, or square. */
+val Dp.lookCorner: Dp get() = this * LookOptions.corners
 
 /** Corner radii, in design pixels (rail, video, guide cell…). */
 object StageRadii {

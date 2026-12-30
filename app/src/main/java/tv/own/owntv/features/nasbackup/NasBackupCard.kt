@@ -118,6 +118,7 @@ internal fun NasBackupCard(backupVm: BackupViewModel, onRestoreFile: (File) -> U
                 BackupTool(stringResource(if (config.daily) R.string.nas_backup_daily_on else R.string.nas_backup_daily_off), OwnTVIcon.CLOCK, onClick = vm::toggleDaily)
                 BackupTool(stringResource(R.string.nas_backup_change), OwnTVIcon.FOLDER, onClick = vm::setUp)
                 BackupTool(stringResource(if (sync.on) R.string.nas_sync_on else R.string.nas_sync_off), OwnTVIcon.SWAP, onClick = vm::toggleSync)
+                if (sync.on) BackupTool(stringResource(if (sync.settings) R.string.nas_settings_on else R.string.nas_settings_off), OwnTVIcon.SETTINGS, onClick = vm::toggleSettings)
                 if (sync.on) BackupTool(stringResource(R.string.nas_sync_now), OwnTVIcon.REFRESH, onClick = vm::syncNow)
             } else {
                 BackupTool(stringResource(R.string.nas_backup_set_up), OwnTVIcon.ADD, Modifier.focusRequester(first), vm::setUp)
@@ -158,6 +159,18 @@ internal fun NasBackupCard(backupVm: BackupViewModel, onRestoreFile: (File) -> U
             choices?.let { ProfilePickerDialog(it.profiles, it.activeId, it.protectedIds, backupVm::verifyPin, onConfirm = vm::chooseProfiles, onDismiss = vm::close) }
         }
         Step.Password -> PasswordStep(vm, error)
+        Step.ShareSettings -> StepPopup(stringResource(R.string.nas_settings_title), vm::close, error) { focus ->
+            Text(stringResource(R.string.nas_settings_body), style = stageText(18, 500), color = StageColors.Muted, modifier = Modifier.padding(bottom = 16.mpx))
+            StagePopupOption(
+                stringResource(R.string.nas_settings_give), { vm.shareSettings(SettingsStart.GIVE) }, subtitle = stringResource(R.string.nas_settings_give_line),
+                modifier = Modifier.focusRequester(focus), leading = { StagePopupIcon(OwnTVIcon.CHECK) },
+            )
+            StagePopupOption(
+                stringResource(R.string.nas_settings_take), { vm.shareSettings(SettingsStart.TAKE) }, subtitle = stringResource(R.string.nas_settings_take_line),
+                leading = { StagePopupIcon(OwnTVIcon.DOWNLOADS) },
+            )
+            if (busy) OwnTVSpinner(sizeDp = 18)
+        }
         is Step.Files -> StepPopup(stringResource(R.string.nas_backup_choose_file), vm::close, error, scroll = false) { focus ->
             if (at.files.isEmpty()) Text(stringResource(R.string.nas_backup_none_here), style = stageText(18, 500), color = StageColors.Muted)
             val context = LocalContext.current

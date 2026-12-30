@@ -23,10 +23,16 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import tv.own.owntv.features.shell.components.TopMenuReserve
 import tv.own.owntv.ui.theme.LocalBackground
 import tv.own.owntv.ui.theme.LocalStagePalette
+import tv.own.owntv.ui.theme.LookOptions
 import tv.own.owntv.ui.theme.stageAccent
 
 /** Where the shell draws its page background, so [VideoBlend] can draw the matching piece of it. */
@@ -40,10 +46,26 @@ object StagePage {
 /** Not over the user's picture, which is drawn elsewhere, nor on the light page, where the video's white text would be lost. */
 @Composable
 fun videoBlends(): Boolean =
-    !LocalStagePalette.current.isLight && !LocalBackground.current.showsPicture && !StagePage.bounds.isEmpty
+    !LocalStagePalette.current.isLight && !LocalBackground.current.showsPicture && !StagePage.bounds.isEmpty &&
+        LocalLayoutDirection.current == LayoutDirection.Ltr
+
+/** How far the page's own content starts below the top of the screen: the menu along the top. */
+val pageTopReserve: Dp get() = if (LookOptions.topMenu) TopMenuReserve else 0.dp
 
 /**
- * Fades the edges of a small video into the page. A video surface cannot be made see-through, so the page
+ * A 16:9 video in the top right corner of the screen: [right] and [up] past the edges of the place it is
+ * laid out in, which it takes up only for the rest.
+ */
+fun Modifier.toPageCorner(right: Dp, up: Dp): Modifier = layout { measurable, constraints ->
+    val width = constraints.maxWidth + right.roundToPx()
+    val height = width * 9 / 16
+    val lift = up.roundToPx()
+    val placeable = measurable.measure(Constraints.fixed(width, height))
+    layout(constraints.maxWidth, (height - lift).coerceAtLeast(0)) { placeable.place(0, -lift) }
+}
+
+/**
+ * Fades the left and lower edges of the video in the corner into the page, and shades its top for the clock. A video surface cannot be made see-through, so the page
  * itself is drawn over it, solid at the edges and clear inside. It is still: a new video frame does not
  * redraw it, which is what keeps the video smooth.
  */
@@ -59,8 +81,8 @@ fun BoxScope.VideoBlend() {
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 fun edge(vararg stops: Pair<Float, Float>) = stops.map { (place, alpha) -> place to Color.Black.copy(alpha = alpha) }.toTypedArray()
-                drawRect(Brush.horizontalGradient(*edge(0f to 1f, 0.12f to 0.55f, 0.28f to 0f, 0.92f to 0f, 1f to 1f)))
-                drawRect(Brush.verticalGradient(*edge(0f to 1f, 0.12f to 0f, 0.72f to 0f, 0.9f to 0.6f, 1f to 1f)))
+                drawRect(Brush.verticalGradient(*edge(0f to 0.45f, 0.3f to 0f, 0.6f to 0f, 0.85f to 0.6f, 1f to 1f)))
+                drawRect(Brush.horizontalGradient(*edge(0f to 1f, 0.15f to 0.65f, 0.42f to 0f)))
                 drawIntoCanvas { canvas ->
                     canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { blendMode = BlendMode.SrcIn })
                     drawContent()

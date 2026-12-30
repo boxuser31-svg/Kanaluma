@@ -11,16 +11,17 @@ enum class PageColour { CHARCOAL, ROYAL_BLUE }
 
 /**
  * This app's own two looks, beside core's settings: the page colour and whether the menu runs along the
- * top. Kept on the device in their own file, so they are not part of a backup or Local sync.
+ * top. Royal blue with the menu along the top until
+ * the user picks something else. Kept on the device in their own file; a backup has them (LookBackup).
  */
 object LookOptions {
     private const val COLOUR = "page_colour"
     private const val TOP_MENU = "top_menu"
     private var prefs: SharedPreferences? = null
 
-    var colour by mutableStateOf(PageColour.CHARCOAL)
+    var colour by mutableStateOf(PageColour.ROYAL_BLUE)
         private set
-    var topMenu by mutableStateOf(false)
+    var topMenu by mutableStateOf(true)
         private set
 
     /** Reads the saved choices, once per process, before the first frame is drawn. */
@@ -28,8 +29,8 @@ object LookOptions {
         if (prefs != null) return
         val saved = context.applicationContext.getSharedPreferences("look_options", Context.MODE_PRIVATE)
         prefs = saved
-        colour = PageColour.entries.firstOrNull { it.name == saved.getString(COLOUR, null) } ?: PageColour.CHARCOAL
-        topMenu = saved.getBoolean(TOP_MENU, false)
+        colour = PageColour.entries.firstOrNull { it.name == saved.getString(COLOUR, null) } ?: PageColour.ROYAL_BLUE
+        topMenu = saved.getBoolean(TOP_MENU, true)
     }
 
     fun chooseColour(value: PageColour) {

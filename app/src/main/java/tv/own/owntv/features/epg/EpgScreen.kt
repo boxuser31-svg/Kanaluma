@@ -538,8 +538,28 @@ fun EpgScreen(
         val shown = full ?: topProgramme
 
         val narrow = tv.own.owntv.ui.components.narrowPage()
+        val videoChannel = if (effectivePreview) previewChannel ?: topChannel else topChannel
+        val video: @Composable (Modifier, androidx.compose.ui.unit.Dp?) -> Unit = { place, cornerUp ->
+            GuideVideo(
+                channel = videoChannel,
+                channelLine = videoChannel?.let { listOfNotNull(it.number?.takeIf { showChannelNumbers }?.toString(), ProviderTags.parse(it.name).name).joinToString(" · ") },
+                nowTitle = videoChannel?.let { ch -> programmeAt(vm.cachedProgrammes(ch), liveNow)?.takeIf { liveNow < it.stopMs }?.title },
+                previewEngine = liveVm.previewEngine,
+                showVideo = effectivePreview && previewArmed,
+                onOpen = { videoChannel?.let(watch) },
+                cornerUp = cornerUp,
+                modifier = place,
+            )
+        }
+        // The video fills the top right corner of the screen, behind the clock, and fades into the page: as
+        // tall as the top area, and never more than half the width.
+        val blends = tv.own.owntv.ui.stage.videoBlends()
+        val cornerUp = tv.own.owntv.ui.stage.pageTopReserve
+        val cornerW = minOf((424.mpx + cornerUp) * (16f / 9f), screenW * 0.5f)
+        if (blends) Box(Modifier.align(Alignment.TopEnd).width(cornerW)) { video(Modifier, cornerUp) }
+
         Column(Modifier.fillMaxSize()) {
-        // Top (44 → 404): the video, and beside it the programme under the cursor.
+        // Top (44 → 404): the poster, the programme under the cursor, and the video.
         Row(Modifier.padding(start = fx(64), end = fx(64), top = 44.mpx).fillMaxWidth().height(360.mpx)) {
         GuideCover(channel = topChannel, title = shown?.title, artUrl = rememberProgrammeArt(shown), modifier = if (narrow) Modifier.align(Alignment.Bottom).width(184.mpx).height(276.mpx) else Modifier.width(240.mpx).fillMaxHeight())
         // … and the programme under the cursor, with what it can do.
@@ -564,17 +584,9 @@ fun EpgScreen(
             // The key hints at the bottom right of the top area, level with the video's bottom edge.
             Box(Modifier.align(Alignment.BottomEnd)) { GuideKeyHints(cellMode = inCellMode && gridHasFocus) }
         }
-        val videoChannel = if (effectivePreview) previewChannel ?: topChannel else topChannel
-        GuideVideo(
-            channel = videoChannel,
-            channelLine = videoChannel?.let { listOfNotNull(it.number?.takeIf { showChannelNumbers }?.toString(), ProviderTags.parse(it.name).name).joinToString(" · ") },
-            nowTitle = videoChannel?.let { ch -> programmeAt(vm.cachedProgrammes(ch), liveNow)?.takeIf { liveNow < it.stopMs }?.title },
-            previewEngine = liveVm.previewEngine,
-            showVideo = effectivePreview && previewArmed,
-            onOpen = { videoChannel?.let(watch) },
-            // Below the pills and the clock at the top right, not under them.
-            modifier = Modifier.align(Alignment.Bottom).width(490.mpx),
-        )
+        // The text may run a little way into the faded edge. Framed instead (a light page, or a picture
+        // behind it), the video stands below the pills and the clock.
+        if (blends) Box(Modifier.width((cornerW * 0.75f - fx(64)).coerceAtLeast(1.mpx))) else video(Modifier.align(Alignment.Bottom).width(490.mpx), null)
 
         }
 

@@ -90,6 +90,7 @@ import tv.own.owntv.ui.stage.StageTag
 import tv.own.owntv.ui.stage.drawBoxShadow
 import tv.own.owntv.ui.stage.drawInnerRing
 import tv.own.owntv.ui.stage.VideoBlend
+import tv.own.owntv.ui.stage.toPageCorner
 import tv.own.owntv.ui.stage.stageGlass
 import tv.own.owntv.ui.stage.stageSelectedBar
 import tv.own.owntv.ui.theme.StageColors
@@ -272,8 +273,12 @@ internal fun LiveStagePane(
     modifier: Modifier = Modifier,
     /** A tap on the video. */
     onOpen: () -> Unit = {},
+    /** In the corner of the screen, fading into the page: how far the screen's top is above this. Null = framed. */
+    cornerUp: androidx.compose.ui.unit.Dp? = null,
+    /** … and how far its right edge is past this. */
+    cornerRight: androidx.compose.ui.unit.Dp = 0.mpx,
 ) {
-    val blend = tv.own.owntv.ui.stage.videoBlends()
+    val blend = cornerUp != null && tv.own.owntv.ui.stage.videoBlends()
     val previewState by previewEngine.state.collectAsStateWithLifecycle()
     val streamChips by previewEngine.streamChips.collectAsStateWithLifecycle()
     val playing = showVideo && previewState != tv.own.owntv.player.LivePreviewEngine.State.ERROR &&
@@ -285,7 +290,7 @@ internal fun LiveStagePane(
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f)
+                .then(if (blend) Modifier.toPageCorner(cornerRight, cornerUp ?: 0.mpx) else Modifier.aspectRatio(16f / 9f))
                 .onTouchTap { onOpen() }
                 .then(
                     if (blend) Modifier else Modifier
@@ -308,9 +313,9 @@ internal fun LiveStagePane(
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.58f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))))
             if (blend) VideoBlend() else Box(Modifier.fillMaxSize().drawBehind { drawInnerRing(Color.White.copy(alpha = 0.08f), 1.mpx.toPx(), videoR.toPx()) })
             if (channel != null) {
-                Box(Modifier.align(Alignment.TopStart).padding(start = 24.mpx, top = 22.mpx)) { StageLiveBadge(stringResource(R.string.player_live)) }
+                Box(if (blend) Modifier.align(Alignment.TopEnd).padding(end = cornerRight, top = 122.mpx) else Modifier.align(Alignment.TopStart).padding(start = 24.mpx, top = 22.mpx)) { StageLiveBadge(stringResource(R.string.player_live)) }
                 if (playing && streamChips.isNotEmpty()) {
-                    Row(Modifier.align(Alignment.TopEnd).padding(end = 22.mpx, top = 22.mpx), horizontalArrangement = Arrangement.spacedBy(6.mpx)) {
+                    Row(if (blend) Modifier.align(Alignment.TopEnd).padding(end = cornerRight, top = 164.mpx) else Modifier.align(Alignment.TopEnd).padding(end = 22.mpx, top = 22.mpx), horizontalArrangement = Arrangement.spacedBy(6.mpx)) {
                         // Three facts — quality, frame rate, sound: the
                         // engine's aspect ratio ("16:9") and declared bitrate ("4.2 Mbps") are left out.
                         streamChips.filterNot { it.contains(':') || it.endsWith("Mbps") }.forEach { StageSpecChip(it) }

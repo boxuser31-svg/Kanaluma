@@ -363,7 +363,9 @@ private enum class TopTab(val labelRes: Int, val section: MainSection) {
     SERIES(MainSection.SERIES.labelRes, MainSection.SERIES),
     RECORDINGS(R.string.recording_title, MainSection.DOWNLOADS),
     SEARCH(MainSection.SEARCH.labelRes, MainSection.SEARCH),
-    MORE(MainSection.MORE.labelRes, MainSection.MORE),
+    MORE(MainSection.MORE.labelRes, MainSection.MORE);
+
+    val icon: OwnTVIcon get() = if (this == FAVOURITES) OwnTVIcon.FAVORITE else section.stageIcon
 }
 
 /** The sections the top bar has no tab for; More lists them while the bar is on. */
@@ -392,6 +394,9 @@ private fun StageTopMenu(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    val narrow = tv.own.owntv.ui.components.narrowPage()
+    // What the playlist pill and the clock leave on a squarer screen or at a large UI Zoom.
+    val room = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() } - 400.mpx
     var hasFocus by remember { mutableStateOf(false) }
     // Favourites, Recordings, Search and More are always there; the rest follow Menu items, like the rail.
     val tabs = TopTab.entries.filter {
@@ -418,7 +423,7 @@ private fun StageTopMenu(
                 true
             }
             .focusGroup()
-            .widthIn(max = 1330.mpx)
+            .widthIn(max = room.coerceIn(400.mpx, 1330.mpx))
             .stageGlass(32.mpx, overContent = true)
             .padding(6.mpx)
             .horizontalScroll(rememberScrollState()),
@@ -429,12 +434,14 @@ private fun StageTopMenu(
             TopMenuItem(
                 icon = if (nowPlaying.audioMode) OwnTVIcon.EQ else OwnTVIcon.PLAY,
                 label = stringResource(R.string.shell_now_playing),
-                active = false, onClick = onNowPlaying,
+                active = false, onClick = onNowPlaying, lit = true, narrow = narrow,
             )
         }
         tabs.forEach { tab ->
             TopMenuItem(
                 label = stringResource(tab.labelRes),
+                icon = tab.icon.takeUnless { narrow },
+                narrow = narrow,
                 active = tab == open,
                 onClick = {
                     when (tab) {
@@ -462,7 +469,7 @@ private fun StageTopMenu(
 }
 
 @Composable
-private fun TopMenuItem(label: String, active: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: OwnTVIcon? = null) {
+private fun TopMenuItem(label: String, active: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: OwnTVIcon? = null, lit: Boolean = false, narrow: Boolean = false) {
     val a = stageAccent
     StageSurface(
         onClick = onClick,
@@ -473,11 +480,11 @@ private fun TopMenuItem(label: String, active: Boolean, onClick: () -> Unit, mod
     ) { focused ->
         val tint = when {
             focused -> a.onAccent
-            active || icon != null -> a.accent
+            active || lit -> a.accent
             else -> StageColors.NavText
         }
         Row(
-            Modifier.padding(horizontal = 18.mpx),
+            Modifier.padding(horizontal = if (narrow) 13.mpx else 16.mpx),
             horizontalArrangement = Arrangement.spacedBy(10.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {

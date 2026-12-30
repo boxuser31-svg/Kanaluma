@@ -74,6 +74,7 @@ import tv.own.owntv.ui.components.OwnTVPopup
 import tv.own.owntv.ui.components.OwnTVSpinner
 import tv.own.owntv.ui.components.onTouchTap
 import tv.own.owntv.ui.stage.VideoBlend
+import tv.own.owntv.ui.stage.toPageCorner
 import tv.own.owntv.ui.components.longPressMenuGuard
 import tv.own.owntv.ui.components.trapAllFocusExit
 import tv.own.owntv.ui.format.rememberSystemTimeFormatter
@@ -119,8 +120,10 @@ internal fun GuideVideo(
     modifier: Modifier = Modifier,
     /** A tap on the video. */
     onOpen: () -> Unit = {},
+    /** In the corner of the screen, fading into the page: how far the screen's top is above this. Null = framed. */
+    cornerUp: androidx.compose.ui.unit.Dp? = null,
 ) {
-    val blend = tv.own.owntv.ui.stage.videoBlends()
+    val blend = cornerUp != null && tv.own.owntv.ui.stage.videoBlends()
     val previewState by previewEngine.state.collectAsStateWithLifecycle()
     val playing = showVideo && previewState != tv.own.owntv.player.LivePreviewEngine.State.ERROR &&
         previewState != tv.own.owntv.player.LivePreviewEngine.State.IDLE
@@ -128,7 +131,7 @@ internal fun GuideVideo(
     val videoShadow = tv.own.owntv.ui.theme.stageShadow(0.55f)
     Box(
         modifier
-            .aspectRatio(16f / 9f)
+            .then(if (blend) Modifier.toPageCorner(0.mpx, cornerUp ?: 0.mpx) else Modifier.aspectRatio(16f / 9f))
             .onTouchTap { onOpen() }
             .then(
                 if (blend) Modifier else Modifier
@@ -148,14 +151,17 @@ internal fun GuideVideo(
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.58f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))))
         if (blend) VideoBlend() else Box(Modifier.fillMaxSize().drawBehind { drawInnerRing(Color.White.copy(alpha = 0.08f), 1.mpx.toPx(), r.toPx()) })
         if (channel != null) {
-            Box(Modifier.align(Alignment.TopStart).padding(start = 20.mpx, top = 18.mpx)) { StageLiveBadge(stringResource(R.string.player_live)) }
+            // In the corner: under the clock, clear of the faded edges.
+            Box(if (blend) Modifier.align(Alignment.TopEnd).padding(end = 64.mpx, top = 122.mpx) else Modifier.align(Alignment.TopStart).padding(start = 20.mpx, top = 18.mpx)) { StageLiveBadge(stringResource(R.string.player_live)) }
             Text(
                 buildAnnotatedString {
                     append(channelLine.orEmpty())
                     if (!nowTitle.isNullOrBlank()) withStyle(SpanStyle(color = StageColors.Muted, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) { append(" · $nowTitle") }
                 },
                 style = stageText(19, 700), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 22.mpx, end = 22.mpx, bottom = 18.mpx),
+                modifier = if (blend) Modifier.align(Alignment.BottomEnd).fillMaxWidth(0.6f).padding(end = 64.mpx, bottom = 40.mpx)
+                else Modifier.align(Alignment.BottomStart).padding(start = 22.mpx, end = 22.mpx, bottom = 18.mpx),
+                textAlign = if (blend) androidx.compose.ui.text.style.TextAlign.End else null,
             )
         }
     }

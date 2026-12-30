@@ -13,7 +13,8 @@
 ### 🐛 Fixes
 - **Tablet: Watch, Categories, Program details, Options, Guide and Close are real buttons**
 - **Tablet: tap the small video to watch it full screen, and the category name to change category**
-- **The small video fades into the page, and in the guide it no longer sits under the clock**
+- **The small video fills the top right corner and fades into the page**
+- **Royal blue and the menu along the top are now the standard look; both can still be changed**
 - **Tablet: the programme details in the player and the guide are no longer cut to a few letters**
 
 ## v6.0.0 — 2026-12-29

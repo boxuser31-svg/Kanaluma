@@ -933,6 +933,9 @@ fun LiveScreen(
                 singleSessionBlocked = previewBlockedSingleSession,
                 showNumber = showChannelNumbers,
                 onOpen = { videoChannel?.let(watchPane) },
+                // Not inside More, where this page is not at the top of the screen.
+                cornerUp = if (lockedKey == null) 120.mpx + tv.own.owntv.ui.stage.pageTopReserve else null,
+                cornerRight = margin,
                 modifier = Modifier
                     .padding(start = screenW - margin - stageW, top = 120.mpx)
                     .width(stageW),

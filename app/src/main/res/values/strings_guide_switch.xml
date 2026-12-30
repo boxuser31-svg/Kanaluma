@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_switch_button">Switch guide</string>
+    <string name="guide_switch_title">Guide for %1$s</string>
+    <string name="guide_switch_hint">Pick the one that matches what is on. It is used straight away.</string>
+    <string name="guide_switch_now">Now: %1$s</string>
+    <string name="guide_switch_nothing">Nothing loaded yet</string>
+    <string name="guide_switch_automatic">Use automatic</string>
+    <string name="guide_switch_match_all">Auto-match all channels</string>
+</resources>

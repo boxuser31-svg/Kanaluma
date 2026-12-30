@@ -10,7 +10,11 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -64,6 +68,27 @@ object TouchScreen {
 fun narrowPage(): Boolean {
     val width = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
     return width > 0 && with(androidx.compose.ui.platform.LocalDensity.current) { width.toDp() } < 900.dp
+}
+
+/**
+ * A remote always has a title highlighted, whose picture and details fill the top of the page. A finger
+ * highlights none, so there the page shows its [first] title, and that of a [list] opened later.
+ */
+@Composable
+fun <T : Any> TouchShowsFirst(list: Any, first: T?, idOf: (T) -> Long, shown: Long?, show: (T) -> Unit) {
+    if (!TouchScreen.present) return
+    val openedOn = remember { list }
+    var doneFor by remember { mutableStateOf(openedOn) }
+    // The title put there by this, not by a finger: it gives way when the list's titles arrive.
+    var own by remember { mutableStateOf<Long?>(null) }
+    val id = first?.let(idOf)
+    LaunchedEffect(list, id, shown == null) {
+        if (first == null || id == shown) return@LaunchedEffect
+        if (shown != null && doneFor == list && shown != own) return@LaunchedEffect
+        doneFor = list
+        own = id
+        show(first)
+    }
 }
 
 /** A tap, and optionally a long press, on something a remote reaches another way. Children come first. */

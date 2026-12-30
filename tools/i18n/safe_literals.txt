@@ -138,6 +138,8 @@
 1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt	· $nowTitle
 1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt	…
 1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt	→
+1	empty	app/src/main/java/tv/own/owntv/features/epg/GuideSwitch.kt	\0
+1	technical	app/src/main/java/tv/own/owntv/features/epg/GuideSwitch.kt	·
 2	empty	app/src/main/java/tv/own/owntv/features/epg/ProgrammeArtwork.kt	\0
 1	technical	app/src/main/java/tv/own/owntv/features/epg/ProgrammeArtwork.kt	&
 1	regex	app/src/main/java/tv/own/owntv/features/epg/ProgrammeArtwork.kt	(?i)\\b(?:movies?|films?|játékfilm)\\b

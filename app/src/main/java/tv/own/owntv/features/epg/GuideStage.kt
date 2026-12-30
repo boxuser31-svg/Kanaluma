@@ -159,7 +159,7 @@ internal fun GuideVideo(
                     if (!nowTitle.isNullOrBlank()) withStyle(SpanStyle(color = StageColors.Muted, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) { append(" · $nowTitle") }
                 },
                 style = stageText(19, 700), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = if (blend) Modifier.align(Alignment.BottomEnd).fillMaxWidth(0.6f).padding(end = 64.mpx, bottom = 40.mpx)
+                modifier = if (blend) Modifier.align(Alignment.BottomEnd).fillMaxWidth(0.5f).padding(end = 64.mpx, bottom = 40.mpx)
                 else Modifier.align(Alignment.BottomStart).padding(start = 22.mpx, end = 22.mpx, bottom = 18.mpx),
                 textAlign = if (blend) androidx.compose.ui.text.style.TextAlign.End else null,
             )
@@ -528,7 +528,7 @@ internal fun GuideProgrammeMenu(title: String, subtitle: String, actions: GuideP
             StageMenuItem(text = stringResource(R.string.content_epg_match_button), icon = OwnTVIcon.SPARKLE, onClick = { onDismiss(); actions.onAutoMatch.invoke() })
         }
         if (actions.onPickEpg != null) {
-            StageMenuItem(text = stringResource(R.string.content_epg_pick_manually), icon = OwnTVIcon.EPG, onClick = { onDismiss(); actions.onPickEpg.invoke() })
+            StageMenuItem(text = stringResource(R.string.guide_switch_button), icon = OwnTVIcon.EPG, onClick = { onDismiss(); actions.onPickEpg.invoke() })
         }
         if (actions.onEpgOffset != null) {
             StageMenuItem(
@@ -631,7 +631,7 @@ internal fun GuideChannelMenu(
             icon = OwnTVIcon.FAVORITE, onClick = { onFavorite(); onDismiss() },
         )
         StageMenuItem(text = stringResource(R.string.content_epg_match_button), icon = OwnTVIcon.SPARKLE, onClick = { onDismiss(); onAutoMatch() })
-        StageMenuItem(text = stringResource(R.string.content_epg_pick_manually), icon = OwnTVIcon.EPG, onClick = { onDismiss(); onPickEpg() })
+        StageMenuItem(text = stringResource(R.string.guide_switch_button), icon = OwnTVIcon.EPG, onClick = { onDismiss(); onPickEpg() })
         StageMenuItem(text = stringResource(R.string.content_epg_time_offset), icon = OwnTVIcon.CLOCK, value = epgOffsetValue, onClick = { onDismiss(); onEpgOffset() })
     }
 }

@@ -8,6 +8,19 @@
 > issues and pull requests) and **Thanks:** (community contributors), each left out when empty. The
 > detail is in the commit itself. Sections before v5.2.2 keep their old form.
 
+## v6.0.2 — 2026-12-30
+
+### ✨ New features
+- **Switch guide: see every guide for a channel with what it says is on now, and pick the right one**
+- **Guide and Live TV are one tab in the top bar; List view in the guide opens the channel list**
+
+### 🐛 Fixes
+- **The video in the top right corner of the guide is bigger**
+- **Tablet: Movies and Series show the picture and details of a title at the top**
+- **A category without any guide lists its channels instead of an empty page**
+- **Tablet: the guide shows the right day after turning the screen**
+- **No black patch in the guide when no channel is chosen**
+
 ## v6.0.1 — 2026-12-30
 
 ### ✨ New features

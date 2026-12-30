@@ -1528,7 +1528,13 @@ fun OwnTVShell(
                         selectedSection == MainSection.LIVE_TV -> LiveScreen(
                             onFullscreen = { openFullscreen() },
                             onPlayCatchup = playCatchup,
-                            onOpenGuide = { liveVm.setLiveView(tv.own.owntv.core.settings.SettingsRepository.LiveView.GUIDE) },
+                            onOpenGuide = {
+                                // With the top bar both are one tab, so this goes to the guide itself, on the same category.
+                                if (topMenu && MainSection.EPG in visibleSections) {
+                                    epgVm.selectCategoryFilter(liveVm.selectedKey.value)
+                                    onSelectSection(MainSection.EPG)
+                                } else liveVm.setLiveView(tv.own.owntv.core.settings.SettingsRepository.LiveView.GUIDE)
+                            },
                             onChildFocused = { focusedLayer = ShellLayer.CONTENT },
                             previewEnabled = playerMode == PlayerMode.NONE,
                             restoreFocus = restoreFocus,
@@ -1629,6 +1635,11 @@ fun OwnTVShell(
                             onPlayCatchup = playCatchup,
                             previewEnabled = playerMode == PlayerMode.NONE,
                             onEntryHook = { guideEntry = it },
+                            onListView = if (topMenu && MainSection.LIVE_TV in visibleSections) ({
+                                liveVm.setLiveView(tv.own.owntv.core.settings.SettingsRepository.LiveView.LIST)
+                                liveVm.show(epgVm.categoryFilter.value ?: tv.own.owntv.core.live.LiveKey.All)
+                                onSelectSection(MainSection.LIVE_TV)
+                            }) else null,
                             onAddEpg = { openEpgAdd = true; onSelectSection(MainSection.SETTINGS) },
                             restoreFocus = restoreFocus,
                             onRestored = { restoreFocus = false },

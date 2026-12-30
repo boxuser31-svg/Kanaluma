@@ -564,6 +564,7 @@ private fun SeriesGrid(
         vm.onSeriesFocused(show)
         if (rememberSeries) perCategorySeriesIds[selectedKey] = show.id
     }
+    tv.own.owntv.ui.components.TouchShowsFirst(selectedKey, if (series.itemCount > 0) series.peek(0) else null, { it.id }, selectedSeries?.id, onShowFocus)
     val posterOf: (tv.own.owntv.core.database.entity.SeriesEntity) -> String? = { it.posterUrl?.takeIf { u -> u.isNotBlank() } ?: cachedPosters[it.id] }
     val playHint = stringResource(R.string.common_ok) to stringResource(R.string.content_episodes)
     val optionsHint = stringResource(R.string.content_key_hold_ok) to stringResource(R.string.content_key_options)
@@ -652,7 +653,11 @@ private fun SeriesGrid(
             val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 464.mpx
             val toolTop = 122.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
-                VodCinematicBackdrop(titleInfo?.backdropUrl, series = true, Modifier.align(Alignment.TopEnd))
+                VodCinematicBackdrop(
+                    // The poster where there is no wide picture, once that is known.
+                    titleInfo?.let { info -> info.backdropUrl ?: info.posterUrl.takeIf { selectedSeriesMeta?.seriesId == selectedSeries?.id } },
+                    series = true, modifier = Modifier.align(Alignment.TopEnd),
+                )
                 VodHeader(
                     section = stringResource(R.string.common_nav_series), category = headerLabel, count = vodCount(true, count).takeUnless { sealed },
                     showChevron = true, modifier = Modifier.padding(start = fx(84), top = 52.mpx).width(fx(900)),

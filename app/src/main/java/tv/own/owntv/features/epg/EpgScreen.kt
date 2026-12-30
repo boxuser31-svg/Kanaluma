@@ -210,7 +210,8 @@ fun EpgScreen(
     /** False while the full-screen or mini player owns the video surface. */
     previewEnabled: Boolean = true,
     liveMode: Boolean = false,
-    onListView: () -> Unit = {},
+    /** Goes to Live TV's channel list; null = no such button. */
+    onListView: (() -> Unit)? = null,
     /** How ▶ from the rail enters the guide: at the grid row focus was on (the rail's entry hook, as Home's). */
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
 ) {
@@ -490,6 +491,7 @@ fun EpgScreen(
     val dayTool = remember { FocusRequester() }
     val categoryTool = remember { FocusRequester() }
     val orderTool = remember { FocusRequester() }
+    val switchTool = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
     val sheetFocus = remember { FocusRequester() }
     val catListState = rememberLazyListState()
@@ -551,17 +553,21 @@ fun EpgScreen(
                 modifier = place,
             )
         }
-        // The video fills the top right corner of the screen, behind the clock, and fades into the page: as
-        // tall as the top area, and never more than half the width.
+        // The video fills the top right corner of the screen, behind the clock, and fades into the page: its
+        // faded lower edge ends at the control line. An upright screen has the height to spare, so the text
+        // stands lower there, under the clear part of a wider video.
+        val upright = maxHeight > maxWidth
+        val topArea = if (upright) 490.mpx else 360.mpx
         val blends = tv.own.owntv.ui.stage.videoBlends()
         val cornerUp = tv.own.owntv.ui.stage.pageTopReserve
-        val cornerW = minOf((424.mpx + cornerUp) * (16f / 9f), screenW * 0.5f)
-        if (blends) Box(Modifier.align(Alignment.TopEnd).width(cornerW)) { video(Modifier, cornerUp) }
+        val cornerW = minOf((topArea + 92.mpx + cornerUp) * (16f / 9f), screenW * if (upright) 0.78f else 0.64f)
+        // Without a channel there is nothing to show, and the empty video was a black patch.
+        if (blends && videoChannel != null) Box(Modifier.align(Alignment.TopEnd).width(cornerW)) { video(Modifier, cornerUp) }
 
         Column(Modifier.fillMaxSize()) {
         // Top (44 → 404): the poster, the programme under the cursor, and the video.
-        Row(Modifier.padding(start = fx(64), end = fx(64), top = 44.mpx).fillMaxWidth().height(360.mpx)) {
-        GuideCover(channel = topChannel, title = shown?.title, artUrl = rememberProgrammeArt(shown), modifier = if (narrow) Modifier.align(Alignment.Bottom).width(184.mpx).height(276.mpx) else Modifier.width(240.mpx).fillMaxHeight())
+        Row(Modifier.padding(start = fx(64), end = fx(64), top = 44.mpx).fillMaxWidth().height(topArea)) {
+        if (topChannel != null) GuideCover(channel = topChannel, title = shown?.title, artUrl = rememberProgrammeArt(shown), modifier = if (narrow) Modifier.align(Alignment.Bottom).width(184.mpx).height(276.mpx) else Modifier.width(240.mpx).fillMaxHeight())
         // … and the programme under the cursor, with what it can do.
         Box(
             // A tap on it opens what Hold OK does: the programme's menu, or the channel's without a programme.
@@ -578,7 +584,7 @@ fun EpgScreen(
                     synopsis = shown?.description,
                     narrow = narrow,
                     // Narrow, it reaches under the pills at the top right, so it starts below them.
-                    modifier = if (narrow) Modifier.padding(start = 28.mpx, top = 84.mpx, end = 12.mpx) else Modifier.padding(start = 46.mpx, top = 40.mpx, end = 40.mpx).widthIn(max = 1080.mpx),
+                    modifier = if (narrow) Modifier.padding(start = 28.mpx, top = topArea - 276.mpx, end = 12.mpx) else Modifier.padding(start = 46.mpx, top = 40.mpx, end = 40.mpx).widthIn(max = 1080.mpx),
                 )
             }
             // The key hints at the bottom right of the top area, level with the video's bottom edge.
@@ -586,24 +592,25 @@ fun EpgScreen(
         }
         // The text may run a little way into the faded edge. Framed instead (a light page, or a picture
         // behind it), the video stands below the pills and the clock.
-        if (blends) Box(Modifier.width((cornerW * 0.75f - fx(64)).coerceAtLeast(1.mpx))) else video(Modifier.align(Alignment.Bottom).width(490.mpx), null)
+        if (blends) Box(Modifier.width((cornerW * (if (upright) 0.5f else 0.75f) - fx(64)).coerceAtLeast(1.mpx))) else video(Modifier.align(Alignment.Bottom).width(490.mpx), null)
 
         }
 
         // The control line (452): one row with every guide header button.
-        val viewDay by remember { derivedStateOf { localMidnight(timeAt(scrollPx + timelinePx * 3f / 8f)) } }
+        // Keyed on the scale: turning the tablet changes it, and the old one gave the wrong day.
+        val viewDay by remember(ppm) { derivedStateOf { localMidnight(timeAt(scrollPx + timelinePx * 3f / 8f)) } }
         Row(
             Modifier.padding(start = fx(68), end = fx(64), top = 48.mpx).fillMaxWidth().height(48.mpx),
             horizontalArrangement = Arrangement.spacedBy(8.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                stringResource(if (liveMode) R.string.common_nav_live_tv else R.string.content_epg_title),
+                stringResource(if (liveMode && !tv.own.owntv.ui.theme.LookOptions.topMenu) R.string.common_nav_live_tv else R.string.content_epg_title),
                 style = stageText(30, 800), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 16.mpx, end = 14.mpx),
             )
             StageTool(
-                text = null, icon = OwnTVIcon.CALENDAR, value = guideDayLabel(viewDay), trailingIcon = OwnTVIcon.CHEVRON_DOWN,
+                text = null, icon = OwnTVIcon.CALENDAR, value = guideDayLabel(if (state.channels.isEmpty()) localMidnight(liveNow) else viewDay), trailingIcon = OwnTVIcon.CHEVRON_DOWN,
                 onClick = { returnTo = { runCatching { dayTool.requestFocus() } }; dayOpen = true },
                 modifier = Modifier.focusRequester(dayTool),
             )
@@ -632,7 +639,7 @@ fun EpgScreen(
             } else {
                 StageTool(text = null, icon = OwnTVIcon.SEARCH, onClick = { searchOpen = true })
             }
-            if (liveMode) StageTool(text = stringResource(R.string.content_live_list_view), icon = OwnTVIcon.LIST, onClick = onListView)
+            if (onListView != null) StageTool(text = stringResource(R.string.content_live_list_view), icon = OwnTVIcon.LIST, onClick = onListView)
             Spacer(Modifier.weight(1f))
             matchSummary?.takeIf { review.isEmpty() }?.let {
                 Text(
@@ -647,7 +654,12 @@ fun EpgScreen(
                     Text(stringResource(R.string.content_epg_matching), style = stageText(18, 700), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else {
-                StageTool(text = stringResource(R.string.content_epg_match_button), icon = OwnTVIcon.SPARKLE, onClick = vm::autoMatchEpg)
+                // Another guide for the channel on top; matching them all by name is inside.
+                StageTool(
+                    text = stringResource(if (topChannel != null) R.string.guide_switch_button else R.string.content_epg_match_button), icon = OwnTVIcon.SPARKLE,
+                    onClick = { if (topChannel != null) { returnTo = { runCatching { switchTool.requestFocus() } }; matchingChannel = topChannel } else vm.autoMatchEpg() },
+                    modifier = Modifier.focusRequester(switchTool),
+                )
             }
         }
 
@@ -883,7 +895,7 @@ fun EpgScreen(
         val days = remember(state.windowStart, state.windowEnd) {
             generateSequence(localMidnight(state.windowStart)) { localMidnight(it + 36L * 60 * 60 * 1000) }.takeWhile { it < state.windowEnd }.toList()
         }
-        val currentDay by remember { derivedStateOf { localMidnight(timeAt(scrollPx + timelinePx * 3f / 8f)) } }
+        val currentDay by remember(ppm) { derivedStateOf { localMidnight(timeAt(scrollPx + timelinePx * 3f / 8f)) } }
         GuideDayMenu(
             days = days,
             currentDay = currentDay,
@@ -904,14 +916,7 @@ fun EpgScreen(
         )
     }
     matchingChannel?.let { channel ->
-        tv.own.owntv.features.live.EpgMatchDialog(
-            channelName = channel.name,
-            currentMatch = vm.currentEpgMatch(channel),
-            loadChannels = { vm.availableEpgChannels(channel.name, it) },
-            onPick = { vm.setEpgMatch(channel, it); matchingChannel = null },
-            onClear = { vm.setEpgMatch(channel, null); matchingChannel = null },
-            onDismiss = { matchingChannel = null },
-        )
+        GuideSwitchDialog(vm, channel, onAutoMatchAll = vm::autoMatchEpg, onDismiss = { matchingChannel = null })
     }
     if (review.isNotEmpty()) {
         val includeLogos by vm.includeGuideLogos.collectAsStateWithLifecycle()

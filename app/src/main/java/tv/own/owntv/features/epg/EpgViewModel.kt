@@ -699,9 +699,18 @@ class EpgViewModel(
                 matchInBackground(pid, mapOf(CustomizeKeys.channel(channel) to epgChannelId))
             } else {
                 customize.setEpgMatch(pid, MediaType.LIVE, CustomizeKeys.channel(channel), null)
+                rereadRows(setOf(CustomizeKeys.channel(channel)), null)
                 load()
             }
         }
+    }
+
+    /** Rows are kept by channel, not by guide, so after a new match they still held the old guide's programmes. */
+    private suspend fun rereadRows(channelKeys: Set<String>, guideId: String?) {
+        // [custom] follows the saved choice a moment later; read before that, a row came back the same.
+        withTimeoutOrNull(1_000) { custom.first { c -> channelKeys.firstOrNull()?.let { c.epgMatches[it]?.equals(guideId?.trim(), ignoreCase = true) ?: (guideId == null) } != false } }
+        clearRows()
+        _cacheRevision.value++
     }
 
     /**
@@ -714,6 +723,7 @@ class EpgViewModel(
             val ids = matches.values.map { it.trim().lowercase() }.filterTo(HashSet()) { it.isNotBlank() }
             if (ids.isEmpty()) return@launch
             val fetching = runCatching { guideMatches.match(profileId, matches) }.getOrDefault(false)
+            rereadRows(matches.keys, matches.values.firstOrNull())
             load()
             // Single-channel match (manual pick / review Accept / single auto-match): if the feed has no
             // current-or-upcoming programmes for it, its guide row will be empty even though the match
@@ -962,7 +972,8 @@ class EpgViewModel(
         // Respect customizations: hidden channels stay out of the guide, renames show.
         val cust = customize.observeVisible(pid, MediaType.LIVE).first()
         val q = _query.value.trim()
-        val rawChannels = if (settings.guideShowEmpty.first()) channelDao.channelsForGuide(playlistIds, nameKeyOf(q), MAX_CHANNELS)
+        val showEmptyRows = settings.guideShowEmpty.first()
+        val rawChannels = if (showEmptyRows) channelDao.channelsForGuide(playlistIds, nameKeyOf(q), MAX_CHANNELS)
             else channelDao.channelsWithGuide(ids, nameKeyOf(q), MAX_CHANNELS)
         val favoriteIds = favoriteDao.observeFavoriteIds(pid, MediaType.LIVE).first().toSet()
         val sortGuideMode = settings.sortGuide.first()
@@ -1006,10 +1017,10 @@ class EpgViewModel(
         }?.withIndex()?.associate { (i, ch) -> ch.id to i }
         // Heavy work — filter hidden, apply renames + manual EPG matches, sort, category-filter — runs off
         // the main thread (#3/#5) so a 50k-channel playlist never freezes the UI building the guide list.
-        val channels = withContext(Dispatchers.Default) {
+        suspend fun rowsFrom(raw: List<ChannelEntity>) = withContext(Dispatchers.Default) {
             // One rule for the channels that carry a guide id and for those a match brings in.
             val shown = { ch: ChannelEntity -> tv.own.owntv.core.live.isChannelVisible(ch, cust, hiddenCatIds, filter) }
-            val auto = rawChannels
+            val auto = raw
                 .filter(shown)
                 .map { ch -> cust.itemNames[CustomizeKeys.channel(ch)]?.let { ch.copy(name = it) } ?: ch }
             val matched = applyEpgMatches(auto, cust, playlistIds, q, shown)
@@ -1036,8 +1047,13 @@ class EpgViewModel(
                 }
             }
         }
+        // A category in which no channel has a guide yet still lists its channels: an empty page left nothing
+        // to watch, and no channel to switch to the right guide.
+        val channels = rowsFrom(rawChannels).ifEmpty {
+            if (showEmptyRows || q.isNotBlank() || epgIds.isEmpty() || filter == null || filter == tv.own.owntv.core.live.LiveKey.All) emptyList()
+            else rowsFrom(channelDao.channelsForGuide(playlistIds, nameKeyOf(q), MAX_CHANNELS))
+        }
         val stored = epgDao.countForSources(ids)
-
 
         // Per-row programmes are loaded in ONE batched query and grouped into rowCache here, instead of
         // each row firing its own programmesForChannel (an N+1 query storm on cold open). Only re-batch
@@ -1152,6 +1168,21 @@ class EpgViewModel(
         return guideCandidates.forPicker(channelName, query)
     }
 
+    /** Switch guide's list for [channel]: the guides whose name is like its own, and always [current]. */
+    suspend fun guideChoices(channel: ChannelEntity, query: String, current: String?): List<GuideChoice> = withContext(Dispatchers.IO) {
+        val found = availableEpgChannels(channel.name, query).take(GUIDE_CHOICES)
+        val ids = (listOfNotNull(current?.takeIf { query.isBlank() }) + found.map { it.epgChannelId }).distinct()
+        if (ids.isEmpty()) return@withContext emptyList()
+        val now = System.currentTimeMillis()
+        val feedNames = epgSourceStore.getAll().associate { it.id to it.name }
+        val onNow = epgDao.programmeSummariesForChannels(ids, now, now + 1).groupBy { it.epgChannelId }
+        val names = found.associate { it.epgChannelId to it.displayName }
+        ids.map { id ->
+            val feeds = (epgDao.feedsCarrying(listOf(id)) + onNow[id].orEmpty().map { it.sourceId }).distinct()
+            GuideChoice(id, names[id] ?: id, feeds.mapNotNull { feedNames[it] ?: sourceDao.getById(it)?.name }, onNow[id]?.firstOrNull()?.title)
+        }
+    }
+
     private suspend fun currentProfileId(): Long? {
         val preferred = settings.activeProfileId.first()
         return if (preferred >= 0) profileDao.resolveExistingProfileId(preferred) else null
@@ -1165,6 +1196,8 @@ class EpgViewModel(
         // longest observed gap with room to spare; a background refresh showing up ten seconds after
         // it settles is not something anyone is waiting on.
         private const val GUIDE_DATA_SETTLE_MS = 10_000L
+        /** Switch guide lists this many: past the best name matches the search is quicker. */
+        private const val GUIDE_CHOICES = 40
         private const val HALF_HOUR_MS = 30L * 60 * 1000
         private const val GUIDE_VISIBLE_PAST_MS = 2L * 60 * 60 * 1000
         // How many guide rows to keep read. A screen shows ~8; this is generous enough that scrolling

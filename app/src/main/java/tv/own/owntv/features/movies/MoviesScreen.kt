@@ -490,6 +490,7 @@ fun MoviesScreen(
         vm.onMovieFocused(movie)
         if (rememberMovies) perCategoryMovieIds[selectedKey] = movie.id
     }
+    tv.own.owntv.ui.components.TouchShowsFirst(selectedKey, if (movies.itemCount > 0) movies.peek(0) else null, { it.id }, selectedMovie?.id, onMovieFocus)
     val posterOf: (MovieEntity) -> String? = { it.posterUrl?.takeIf { u -> u.isNotBlank() } ?: cachedPosters[it.id] }
     val playHint = stringResource(R.string.common_ok) to stringResource(R.string.content_play)
     val optionsHint = stringResource(R.string.content_key_hold_ok) to stringResource(R.string.content_key_options)
@@ -578,7 +579,11 @@ fun MoviesScreen(
             val heroH = if (panelShares != null) maxHeight * (cinematicDetailsPct / 100f) else 464.mpx
             val toolTop = 122.mpx + heroH
             Box(Modifier.fillMaxSize().then(if (categoriesOpen) Modifier.graphicsLayer { alpha = 0.36f } else Modifier)) {
-                VodCinematicBackdrop(titleInfo?.backdropUrl, series = false, Modifier.align(Alignment.TopEnd))
+                VodCinematicBackdrop(
+                    // The poster where there is no wide picture, once that is known.
+                    titleInfo?.let { info -> info.backdropUrl ?: info.posterUrl.takeIf { selectedMovieMeta?.movieId == selectedMovie?.id } },
+                    series = false, modifier = Modifier.align(Alignment.TopEnd),
+                )
                 VodHeader(
                     section = stringResource(R.string.common_nav_movies), category = headerLabel, count = vodCount(false, count).takeUnless { sealed },
                     showChevron = true, modifier = Modifier.padding(start = fx(84), top = 52.mpx).width(fx(900)),

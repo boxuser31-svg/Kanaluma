@@ -401,8 +401,9 @@ private fun StageTopMenu(
     // Favourites, Recordings, Search and More are always there; the rest follow Menu items, like the rail.
     val tabs = TopTab.entries.filter {
         it.section == MainSection.MORE || it.section == MainSection.SEARCH || it.section == MainSection.DOWNLOADS || it.section in visibleSections
-    }
+    }.filterNot { it == TopTab.LIVE_TV && MainSection.EPG in visibleSections } // one tab for both: the guide, whose List view is Live TV
     val open = when (selected) {
+        MainSection.LIVE_TV -> tabs.firstOrNull { it == TopTab.LIVE_TV || it == TopTab.GUIDE } ?: TopTab.MORE
         MainSection.MORE -> if (TopTabs.favouritesShown) TopTab.FAVOURITES else TopTab.MORE
         else -> tabs.firstOrNull { it.section == selected } ?: TopTab.MORE
     }

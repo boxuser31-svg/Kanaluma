@@ -13,6 +13,7 @@
 ### 🐛 Fixes
 - **Groups and channels you had hidden stay hidden when a device joins the NAS sync**
 - **The guide and Live TV no longer open on a group that is turned off**
+- **The top of the guide no longer shows a channel from a group that is turned off**
 
 ## v6.0.3 — 2026-12-30
 

@@ -1119,7 +1119,7 @@ class LiveViewModel(
                     ?.let { channelDao.getById(it) }
                     ?.takeIf { !customize.sealsCategory(pid, it.categoryId) }
                     // Nor one whose group was turned off since, unless Favourites still lists it.
-                    ?.takeIf { isVisibleToActiveProfile(it) || it.id in favoriteDao.observeFavoriteIds(pid, MediaType.LIVE).first() }
+                    ?.takeIf { isListed(it) }
                 if (first) {
                     if (saved != null && _previewChannel.value == null) _previewChannel.value = saved
                 } else {
@@ -1569,6 +1569,10 @@ class LiveViewModel(
         return customCategoryDao.contextsOf(current.profileId, MediaType.LIVE, channel.id)
             .any { it !in customizations.hiddenCategories }
     }
+
+    /** Whether a list still shows [channel]: its group is on, or Favourites has it. */
+    suspend fun isListed(channel: ChannelEntity): Boolean = isVisibleToActiveProfile(channel) ||
+        channel.id in favoriteDao.observeFavoriteIds(ctx.value.profileId, MediaType.LIVE).first()
 
     /** Open a channel fullscreen, preserving the browse context it was launched from. The channel's
      *  provider category is metadata (used by [previewCategoryName]); it must not replace Favorites,

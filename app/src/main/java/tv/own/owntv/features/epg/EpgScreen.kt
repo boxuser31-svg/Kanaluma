@@ -298,6 +298,14 @@ fun EpgScreen(
         liveVm.playPreview(ch)
     }
 
+    // The preview keeps its channel while the guide is browsed, the last one watched included. When that
+    // channel's group is off, the guide would open on a channel it does not list.
+    LaunchedEffect(previewChannel?.id, state.channels, previewEnabled) {
+        val ch = previewChannel ?: return@LaunchedEffect
+        if (!previewEnabled || state.loading || state.channels.any { it.id == ch.id }) return@LaunchedEffect
+        if (!liveVm.isListed(ch)) liveVm.stopPreview()
+    }
+
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val rowListState = rememberLazyListState()
@@ -541,7 +549,9 @@ fun EpgScreen(
         val timelineW = screenW - fx(48) - labelW - fx(64)
         LaunchedEffect(timelineW) { timelinePx = with(density) { timelineW.roundToPx() } }
 
-        val top = selected ?: state.channels.getOrNull(focusedRow)?.let { ch -> ch to programmeAt(vm.cachedProgrammes(ch), liveNow) }
+        // One whose group was turned off is no longer in the grid, and must not stay on top of it.
+        val listed = remember(state.channels) { state.channels.mapTo(HashSet()) { it.id } }
+        val top = selected?.takeIf { it.first.id in listed } ?: state.channels.getOrNull(focusedRow)?.let { ch -> ch to programmeAt(vm.cachedProgrammes(ch), liveNow) }
         val topChannel = top?.first
         val topProgramme = top?.second
         val full by produceState<EpgProgrammeEntity?>(null, topProgramme?.id) {

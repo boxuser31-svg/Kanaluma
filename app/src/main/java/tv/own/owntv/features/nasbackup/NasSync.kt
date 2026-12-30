@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -32,11 +33,14 @@ import org.json.JSONObject
 import tv.own.owntv.core.backup.BackupContainer
 import tv.own.owntv.core.backup.BackupCrypto
 import tv.own.owntv.core.backup.BackupManager
+import tv.own.owntv.core.customize.CustomizationStore
+import tv.own.owntv.core.customize.SectionCustomizations
 import tv.own.owntv.core.database.dao.ProfileDao
 import tv.own.owntv.core.database.dao.SourceDao
 import tv.own.owntv.core.download.DownloadServer
 import tv.own.owntv.core.download.DownloadServerProfileStore
 import tv.own.owntv.core.live.WatchSession
+import tv.own.owntv.core.model.MediaType
 import tv.own.owntv.core.repository.SeriesRepository
 import tv.own.owntv.core.sync.ImportFinalizer
 import tv.own.owntv.core.sync.SyncContentTypes
@@ -104,6 +108,13 @@ internal enum class SyncPart(val section: BackupManager.Section, val fields: Lis
     SOURCES(BackupManager.Section.SOURCES, listOf("sources", "epgSources", "playlistAutoRefresh", "epgAutoRefresh", "epgUseLogos", "defaultSourceId")),
 }
 
+/**
+ * This, with everything [before] had hidden hidden as well. A device that joins takes the others' choices as a
+ * whole, and the groups and channels it had hidden until then must not come back with them.
+ */
+internal fun SectionCustomizations.keepingHidden(before: SectionCustomizations): SectionCustomizations =
+    copy(hiddenCategories = hiddenCategories + before.hiddenCategories, hiddenItems = before.hiddenItems + hiddenItems)
+
 /** When a part was last changed here: now when it [says] something else than last time, and never on a device just joining. */
 internal fun changedAt(says: String, before: String?, beforeAt: Long, joining: Boolean, now: Long): Long = when {
     before == null -> if (joining) 0L else now
@@ -143,6 +154,7 @@ class NasSync(
     private val importFinalizer: ImportFinalizer,
     private val catalogSync: CatalogSyncScheduler,
     private val watch: WatchSession,
+    private val customize: CustomizationStore,
 ) {
     private val prefs = context.getSharedPreferences("nas_sync", Context.MODE_PRIVATE)
     private val cache = context.cacheDir
@@ -293,7 +305,14 @@ class NasSync(
         val joining = prefs.getLong(SyncPart.SOURCES.name + AT + group, 0L) == 0L
         val newer = SyncPart.entries.filter { changed.optLong(it.name, 0L) > prefs.getLong(it.name + AT + group, 0L) }
         val sections = SECTIONS - SyncPart.entries.map { it.section }.toSet() + newer.map { it.section }
+        // Never changed here since it joined: what it had hidden before is only in this device's own settings.
+        val hiddenBefore = if (SyncPart.CUSTOMIZE in newer && prefs.getLong(SyncPart.CUSTOMIZE.name + AT + group, 0L) == 0L)
+            HIDEABLE.associateWith { customize.observe(profile, it).first() } else emptyMap()
         backups.import(file, sections, password, BackupManager.ImportMode.MERGE, deviceSettings = false, intoProfile = profile).getOrThrow()
+        var keptHidden = false
+        hiddenBefore.forEach { (type, before) ->
+            customize.update(profile, type) { theirs -> theirs.keepingHidden(before).also { if (it != theirs) keptHidden = true } }
+        }
         // As of theirs, not as of now: it would otherwise pass for a change made here and be sent back as one.
         if (newer.isNotEmpty()) {
             val after = withContext(Dispatchers.IO) {
@@ -302,6 +321,8 @@ class NasSync(
             }
             val unseal = unsealer(after, password)
             prefs.edit().apply { newer.forEach { putString(it.name + group, partSays(after, it, unseal)); putLong(it.name + AT + group, changed.optLong(it.name)) } }.apply()
+            // What it had hidden is news to the others, so it goes out as a change made now.
+            if (keptHidden) prefs.edit().putLong(SyncPart.CUSTOMIZE.name + AT + group, System.currentTimeMillis()).apply()
             // A device that joins with a playlist the others lack brings it along.
             fun playlists(json: JSONObject) = json.optJSONArray(SyncPart.SOURCES.fields.first())?.length() ?: 0
             if (joining && SyncPart.SOURCES in newer && playlists(after) > playlists(theirs)) prefs.edit().putLong(SyncPart.SOURCES.name + AT + group, System.currentTimeMillis()).apply()
@@ -357,6 +378,7 @@ class NasSync(
 
     private companion object {
         const val TAG = "NasSync"
+        val HIDEABLE = listOf(MediaType.LIVE, MediaType.MOVIE, MediaType.SERIES)
         const val ON = "on"
         const val LAST = "last"
         const val SAID = "said_"

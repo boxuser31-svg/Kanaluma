@@ -20,4 +20,6 @@
     <string name="looks_retro_text_line">Bright text on black</string>
     <string name="looks_daylight">Daylight</string>
     <string name="looks_daylight_line">Light and warm</string>
+    <string name="looks_big_tiles">Big Tiles</string>
+    <string name="looks_big_tiles_line">Large buttons on Home</string>
 </resources>

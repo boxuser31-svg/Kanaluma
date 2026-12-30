@@ -92,6 +92,7 @@ import tv.own.owntv.core.metadata.MetadataImages
 import tv.own.owntv.core.model.HomeLiveRowMode
 import tv.own.owntv.core.model.HomeRow
 import tv.own.owntv.core.model.HomeTrendingStyle
+import tv.own.owntv.core.nav.MainSection
 import tv.own.owntv.core.trending.ProviderVariantParser
 import tv.own.owntv.features.shell.components.MediaDetailsScreen
 import tv.own.owntv.features.shell.components.MediaDetailsUi
@@ -174,6 +175,9 @@ fun HomeScreen(
      * (A plain request on the content area drills to the nearest card instead.) Null on leaving.
      */
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
+    /** The Big Tiles look: these sections as large buttons, above every row. Empty in every other look. */
+    tiles: List<MainSection> = emptyList(),
+    onOpenSection: (MainSection) -> Unit = {},
     /** Sports Hub: ▶ on a Live sports card opens its match page. */
     onOpenMatch: (tv.own.owntv.core.sports.model.Match) -> Unit = {},
     sportsVm: tv.own.owntv.features.sports.SportsViewModel = org.koin.androidx.compose.koinViewModel(),
@@ -225,14 +229,16 @@ fun HomeScreen(
     val firstDataRow = renderRows.firstOrNull { it != HomeRow.HERO && rowHasData(it, state, sportsCards.size) }
     val showAllHiddenState = orderedRows.isEmpty()
     val showEmptyState = orderedRows.isNotEmpty() && renderRows.isEmpty()
-    val fullBleed = renderRows.firstOrNull() == HomeRow.TRENDING &&
+    val tilesShown = tiles.isNotEmpty()
+    // The buttons are the top of the page then, and Trending one row of posters among the others.
+    val fullBleed = !tilesShown && renderRows.firstOrNull() == HomeRow.TRENDING &&
         state.config.trendingStyle == HomeTrendingStyle.HERO
     // Trending layout = Posters only: the folded line on top follows the focused poster.
-    val posterHero = renderRows.firstOrNull() == HomeRow.TRENDING &&
+    val posterHero = !tilesShown && renderRows.firstOrNull() == HomeRow.TRENDING &&
         state.config.trendingStyle == HomeTrendingStyle.POSTERS
     var posterIndex by remember { mutableIntStateOf(0) }
     val rowFocusRequester: (HomeRow) -> FocusRequester? = { row ->
-        if (row == renderRows.firstOrNull() && firstRowFocusRequester != null) {
+        if (!tilesShown && row == renderRows.firstOrNull() && firstRowFocusRequester != null) {
             firstRowFocusRequester
         } else when (row) {
             HomeRow.TRENDING -> trendingPrimaryFocus
@@ -244,13 +250,14 @@ fun HomeScreen(
             else -> rowFirstFocusRequesters[row]
         }
     }
+    val tilesFocus = firstRowFocusRequester ?: fallbackFocus
     val playFocus = rowFocusRequester(HomeRow.TRENDING) ?: trendingPrimaryFocus
     // The control that last had focus on Home, so ▶ out of the rail comes back to exactly it (rail
     // carry-over). Compose's own restorer cannot follow a card inside a lazy row inside a lazy column.
     var lastFocus by remember { mutableStateOf<FocusRequester?>(null) }
     val track: (FocusRequester) -> Unit = { lastFocus = it }
     val latestEntry by androidx.compose.runtime.rememberUpdatedState(
-        lastFocus ?: if (fullBleed) playFocus else renderRows.firstOrNull()?.let(rowFocusRequester),
+        lastFocus ?: if (tilesShown) tilesFocus else if (fullBleed) playFocus else renderRows.firstOrNull()?.let(rowFocusRequester),
     )
     DisposableEffect(onEntryHook) {
         onEntryHook?.invoke { latestEntry?.let { runCatching { it.requestFocus() }.getOrDefault(false) } ?: false }
@@ -303,6 +310,7 @@ fun HomeScreen(
 
     LaunchedEffect(orderedRows, state.trendingItems, state.heroItems, state.recentLive, state.favoriteLive, state.recentGuide, state.favoriteGuide, state.continueMovies, state.continueSeries, state.favoriteMovies, state.favoriteSeries, state.newMovies, state.newSeries, restoreFocus, restoreTrendingSearchFocus) {
         if (orderedRows.isEmpty()) {
+            if (restoreFocus && tilesShown) { kotlinx.coroutines.delay(60); runCatching { tilesFocus.requestFocus() } }
             if (restoreFocus) onRestored()
             return@LaunchedEffect
         }
@@ -314,7 +322,7 @@ fun HomeScreen(
             restoreFocus -> firstDataRow
             else -> null
         }
-        val targetIndex = targetRow?.let { renderRows.indexOf(it) } ?: 0
+        val targetIndex = targetRow?.let { renderRows.indexOf(it) + if (tilesShown) 1 else 0 } ?: 0
         runCatching { listState.scrollToItem(targetIndex.coerceAtLeast(0)) }
 
         // Only pull focus INTO the Home content when returning from the player (restoreFocus). On a cold
@@ -326,6 +334,7 @@ fun HomeScreen(
                 heroVisible && state.heroItems.isNotEmpty() -> rowFocusRequester(HomeRow.HERO)
                 showHeroFallback -> rowFocusRequester(HomeRow.HERO)
                 firstDataRow != null -> rowFocusRequester(firstDataRow)
+                tilesShown -> tilesFocus
                 else -> null
             }
             if (focusTarget != null) runCatching { focusTarget.requestFocus() }
@@ -336,11 +345,11 @@ fun HomeScreen(
     // While the first load runs, nothing but the Stage background behind: not the empty state (which
     // would look wrong, and vanish, for a user who does have history), and no placeholder blocks.
     if (state.isLoading) return
-    if (showAllHiddenState) {
+    if (showAllHiddenState && !tilesShown) {
         AllRowsHiddenState(modifier = modifier.fillMaxSize())
         return
     }
-    if (showEmptyState) {
+    if (showEmptyState && !tilesShown) {
         EmptyHomeState(modifier = modifier.fillMaxSize())
         return
     }
@@ -417,13 +426,19 @@ fun HomeScreen(
                 contentPadding = PaddingValues(top = if (fullBleed || posterItem != null) 0.dp else NoHeroTop, bottom = 48.mpx),
                 verticalArrangement = Arrangement.spacedBy(RowGap),
             ) {
+                if (tilesShown) item(key = "tiles") {
+                    HomeTiles(
+                        sections = tiles, start = contentStart, first = tilesFocus, track = track, onOpen = onOpenSection,
+                        modifier = Modifier.onFocusChanged { if (it.hasFocus) { onNonHeroFocused(); homeScope.launch { listState.animateScrollToItem(0) } } },
+                    )
+                }
                 itemsIndexed(renderRows, key = { _, row -> row.name }) { index, row ->
                     val firstItemFocusRequester = rowFocusRequester(row)
                     // With no hero above it, the first row is the top of the page: back at it, show the page
                     // from the top. Bringing the focused card into view alone stopped as soon as the card
                     // showed, leaving the row's heading (Keep watching) cut off above the screen. A full-bleed
                     // or poster hero has its own way back up (see [unfoldOnUp]), so this stays out of its way.
-                    val topRow = index == 0 && !fullBleed && posterItem == null
+                    val topRow = index == 0 && !tilesShown && !fullBleed && posterItem == null
                     // The row right under a folded hero goes back to the top too, so the folded title
                     // shows above it again instead of being scrolled away.
                     val scrollsToTop = topRow || row == firstRowUnderHero

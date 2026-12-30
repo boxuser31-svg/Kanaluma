@@ -1,0 +1,89 @@
+diff --git a/player-core/src/main/java/tv/own/owntv/player/LiveTuneController.kt b/player-core/src/main/java/tv/own/owntv/player/LiveTuneController.kt
+index a685496..f371590 100644
+--- a/player-core/src/main/java/tv/own/owntv/player/LiveTuneController.kt
++++ b/player-core/src/main/java/tv/own/owntv/player/LiveTuneController.kt
+@@ -355,7 +355,7 @@ class LiveTuneController(
+             previewedChannelId == channel.id && engines.exoFailed &&
+                 (ladder.hasUntried(onMpv = true) || ladder.hasUntried(onMpv = false)) -> {
+                 engineLog("'${channel.name}' — its ExoPlayer preview had already failed; trying the next engine")
+-                advance(channel, source, HandOver("the ExoPlayer preview had already failed"), token, aboutFormat = false)
++                advance(channel, source, HandOver("the ExoPlayer preview had already failed"), token, aboutFormat = false, failedOnExo = true)
+             }
+             else -> startOnExo(channel, source, token, resolved)
+         }
+@@ -1148,6 +1148,8 @@ class LiveTuneController(
+         token: Int,
+         /** Whether the failure says anything about the stream's format; by default, unless it was a refusal. */
+         aboutFormat: Boolean = !handOver.refused,
++        /** Which engine failed, for the error log. Not the one on screen when a preview failed before the tune. */
++        failedOnExo: Boolean = _liveOnExo.value,
+     ) {
+         val reason = handOver.text
+         if (!isCurrent(token) || !ladder.owns(channel.streamUrl)) return // a newer tune owns the ladder now
+@@ -1177,7 +1179,7 @@ class LiveTuneController(
+                 return
+             }
+             engineLog("'${channel.name}' — no fallback left ($detail)")
+-            host.recordLadderEvent(_liveOnExo.value, PlayerFailureReason.LIVE_NO_FALLBACK, "'${channel.name}': $detail")
++            host.recordLadderEvent(failedOnExo, PlayerFailureReason.LIVE_NO_FALLBACK, "'${channel.name}': $detail")
+             abandon(channel, detail)
+             return
+         }
+@@ -1191,7 +1193,7 @@ class LiveTuneController(
+         // Pause pressed meanwhile counts.
+         if (waiting == null) setWaiting(WaitingTune(pausedByUser()))
+         // Before the switch, so the record still names the engine that failed.
+-        host.recordLadderEvent(_liveOnExo.value, PlayerFailureReason.LIVE_FALLBACK, "'${channel.name}': $label — $reason")
++        host.recordLadderEvent(failedOnExo, PlayerFailureReason.LIVE_FALLBACK, "'${channel.name}': $label — $reason")
+         if (next.onMpv == _liveOnExo.value) engines.carrySoundOnly(toMpv = next.onMpv)
+         if (next.onMpv) {
+             // Detached on purpose. Every automatic rung is dispatched from inside a watcher job, and the
+diff --git a/player-core/src/test/java/tv/own/owntv/player/LiveTuneControllerTest.kt b/player-core/src/test/java/tv/own/owntv/player/LiveTuneControllerTest.kt
+index 3acfb3d..d5a3d82 100644
+--- a/player-core/src/test/java/tv/own/owntv/player/LiveTuneControllerTest.kt
++++ b/player-core/src/test/java/tv/own/owntv/player/LiveTuneControllerTest.kt
+@@ -119,6 +119,8 @@ class LiveTuneControllerTest {
+         var sourceDelayMs = 0L
+         val pins = mutableListOf<Boolean>()
+         val events = mutableListOf<PlayerFailureReason>()
++        /** Which engine each of [events] names as the one that failed: true for ExoPlayer. */
++        val eventsOnExo = mutableListOf<Boolean>()
+         /** A Stalker playlist: every play mints a link, answered in turn from [links]. */
+         var stalker = false
+         val links = ArrayDeque<String?>()
+@@ -142,6 +144,7 @@ class LiveTuneControllerTest {
+         override fun meta(channel: ChannelEntity) = MediaMeta(title = channel.name)
+         override fun recordLadderEvent(onExo: Boolean, reason: PlayerFailureReason, detail: String) {
+             events += reason
++            eventsOnExo += onExo
+         }
+         override fun nowMs(): Long = scope.testScheduler.currentTime
+     }
+@@ -386,6 +389,27 @@ class LiveTuneControllerTest {
+         assertFalse("the failed preview is not promoted", engines.log.contains("exo-unmute"))
+     }
+ 
++    @Test
++    fun `a failed preview is recorded as ExoPlayer's failure, and one on mpv as mpv's`() = runTest {
++        val engines = FakeEngines()
++        val host = FakeHost(this)
++        val c = controller(engines, host)
++        c.preview(channel(11), muted = true)
++        runCurrent()
++        engines.exoFailed = true
++        c.tune(channel(11))
++        advanceTimeBy(OwnTVPlayer.SURFACE_HANDOFF_MS + 1_000)
++        assertEquals(listOf(PlayerFailureReason.LIVE_FALLBACK), host.events)
++        assertEquals(listOf(true), host.eventsOnExo)
++
++        host.preference = EnginePreference.MPV_FIRST
++        c.tune(channel(12))
++        runCurrent()
++        engines.mpvWatch!!.complete(MpvOutcome(opened = false, error = "unrecognized file format"))
++        runCurrent()
++        assertEquals(listOf(true, false), host.eventsOnExo)
++    }
++
+     @Test
+     fun `a late failure of a replaced tune changes nothing`() = runTest {
+         val engines = FakeEngines()

@@ -20,7 +20,7 @@
     <string name="nas_backup_password_short">Use at least 6 characters</string>
     <string name="nas_backup_choose_file">Which backup?</string>
     <string name="nas_backup_other_folder">Look in another folder</string>
-    <string name="nas_backup_none_here">No OwnTV backups in this folder</string>
+    <string name="nas_backup_none_here">No Kanaluma backups in this folder</string>
     <string name="nas_backup_error">That did not work. Check the server and try again.</string>
     <string name="nas_backup_find">Find my NAS</string>
     <string name="nas_backup_find_line">Search the home network and fill in the address</string>

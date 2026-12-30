@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_modified_title">A modified version of OwnTV</string>
+    <string name="about_modified_body">Kanaluma is based on OwnTV by ahXN00 and has been changed since 29 December 2026. It is not made or supported by the OwnTV project. Both are free software under the GPLv3, without any warranty.</string>
+</resources>

@@ -242,7 +242,7 @@ private fun BrowseStep(vm: NasBackupViewModel, at: Step.Browse, busy: Boolean, e
         }
     }
     if (naming) {
-        var name by remember { mutableStateOf("OwnTV") }
+        var name by remember { mutableStateOf("Kanaluma") }
         StepPopup(stringResource(R.string.setup_new_folder), { naming = false }, null) { focus ->
             StageFieldRow(OwnTVIcon.PENCIL, stringResource(R.string.setup_folder_name), name, { name = it }, modifier = Modifier.fillMaxWidth().focusRequester(focus))
             StageButton(stringResource(R.string.common_create), onClick = { naming = false; vm.createFolder(name) }, height = 56.mpx, textSize = 19, tinted = true, modifier = Modifier.padding(top = 18.mpx))

@@ -10,6 +10,9 @@
 
 ## v6.0.1 — 2026-12-30
 
+### ✨ New features
+- **The app is now called Kanaluma, with its own logo; it says that it is a modified version of OwnTV**
+
 ### 🐛 Fixes
 - **Tablet: Watch, Categories, Program details, Options, Guide and Close are real buttons**
 - **Tablet: tap the small video to watch it full screen, and the category name to change category**

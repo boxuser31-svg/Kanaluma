@@ -2031,8 +2031,10 @@ private fun CatchupSourceValueHost(settingsVm: SettingsViewModel, src: tv.own.ow
 }
 
 /** The repository line More › About shows. */
-internal const val GITHUB_REPO = "github.com/ahXN00/OwnTV"
-internal const val TELEGRAM_LINK = "t.me/owntvplayer"
+internal const val GITHUB_REPO = "github.com/boxuser31-svg/OwnTV"
+
+/** The project this app is a modified version of. */
+internal const val ORIGINAL_REPO = "github.com/ahXN00/OwnTV"
 
 /**
  * Read-only viewer for the persisted playback error history: the last ~10 failures with their

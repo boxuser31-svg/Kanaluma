@@ -1,34 +1,26 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="extras/brand/app-logos/logo_eggshell_light.png">
-    <img src="extras/brand/app-logos/logo_eggshell.png" alt="OwnTV" width="360">
-  </picture>
+  <img src="extras/brand/kanaluma.png" alt="Kanaluma" width="360">
 </p>
 
-<p align="center">
-  <b>Your own IPTV player for Android TV</b><br>
-  <sub>Fast · modern · remote-first — bring your own M3U, Xtream or Stalker (MAC) sources</sub>
-</p>
+# Kanaluma
 
-<p align="center">
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20TV-3DDC84?logo=android&logoColor=white">
-  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.5.0-7F52FF?logo=kotlin&logoColor=white">
-  <img alt="Compose for TV" src="https://img.shields.io/badge/Jetpack%20Compose-for%20TV-4285F4?logo=jetpackcompose&logoColor=white">
-  <img alt="Player" src="https://img.shields.io/badge/engines-libmpv%20%2B%20ExoPlayer-FB8C00">
-  <img alt="License" src="https://img.shields.io/badge/license-GPLv3-blue">
-  <img alt="Built with the help of AI" src="https://img.shields.io/badge/built%20with-the%20help%20of%20AI-8A2BE2">
-  <a href="https://hosted.weblate.org/engage/owntv/">
-    <img alt="Translation status" src="https://hosted.weblate.org/widget/owntv/svg-badge.svg">
-  </a>
-</p>
+**A modified version of [OwnTV](https://github.com/ahXN00/OwnTV) by ahXN00.** It has been changed since
+29 December 2026 and is not made, supported or endorsed by the OwnTV project. Please report problems with
+Kanaluma here, not there.
 
-<p align="center">
-  <a href="https://github.com/ahXN00/OwnTV/actions/workflows/android.yml">
-    <img alt="Android CI" src="https://github.com/ahXN00/OwnTV/actions/workflows/android.yml/badge.svg">
-  </a>
-</p>
+- **What was changed, and when:** the versions from v6.0.0 on in [CHANGELOG.md](CHANGELOG.md), and the commit history.
+- **Licence:** [GNU GPLv3](LICENSE), like OwnTV itself. The complete source is in this repository; the shared
+  library is [OwnTV_Core](https://github.com/ahXN00/OwnTV_Core) at the commit in `tools/core-commit`, with this
+  app's name and logo put in by `tools/rebrand/apply.py` when it is built.
+- **No content:** it is a player only. It comes with no channels, playlists or subscriptions, and you are
+  responsible for the sources you add.
+
+**[Download the latest version](https://github.com/boxuser31-svg/OwnTV/releases/latest)**
 
 ---
+
+## About OwnTV, from the original README
+
 OwnTV is a native **Android TV** IPTV **player**, built with Kotlin and Jetpack Compose for TV. It
 runs **two playback engines** — libmpv (FFmpeg) for the widest compatibility, ExoPlayer (Media3) for
 near-instant Live TV — and it is a *player only*: you bring your own **Xtream** login, **M3U**

@@ -297,6 +297,7 @@
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	Backup incomplete
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	Backup not found after upload
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	Backup too large
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	Kanaluma_
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	NAS backup failed: ${e.javaClass.simpleName}
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	NasBackup
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackup.kt	No password
@@ -310,7 +311,7 @@
 4	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupCard.kt	\0
 2	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupCard.kt	/
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupCard.kt	EEEdMMMyyyyHHmm
-1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupCard.kt	OwnTV
+1	technical	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupCard.kt	Kanaluma
 2	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupCard.kt	·
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	$model-${UUID.randomUUID().toString().take(4)}
 1	protocol	app/src/main/java/tv/own/owntv/features/nasbackup/NasBackupStore.kt	AES/GCM/NoPadding
@@ -844,6 +845,7 @@
 2	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	focus_highlight
 2	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	fonts
 1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	github.com/ahXN00/OwnTV
+1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	github.com/boxuser31-svg/OwnTV
 1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	group_app
 1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	group_appearance
 1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	group_content_metadata
@@ -876,7 +878,6 @@
 1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	quick_preview_sound
 1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	reminder_lead
 1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	reminders
-1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	t.me/owntvplayer
 1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	tab_
 1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	tab_${tab.name}
 1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	tab_DNS

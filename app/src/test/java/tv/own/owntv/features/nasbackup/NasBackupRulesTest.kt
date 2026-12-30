@@ -19,6 +19,12 @@ class NasBackupRulesTest {
     }
 
     @Test
+    fun `a backup made under the old name is still found`() {
+        assertEquals("box-ab12", parseBackupName("OwnTV_box-ab12_20261229-101500.own")?.device)
+        assertTrue(backupName("box-ab12", 0L).startsWith("Kanaluma_"))
+    }
+
+    @Test
     fun `files with any other name are never touched`() {
         listOf("holiday.jpg", "owntv-backup.own", "OwnTV_.own", "OwnTV_box-ab12_yesterday.own", "OwnTV_box-ab12_20261229-101500.own.part")
             .forEach { assertNull(it, parseBackupName(it)) }

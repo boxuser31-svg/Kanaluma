@@ -31,7 +31,10 @@ import tv.own.owntv.core.settings.SettingsRepository
 /** A backup file on the NAS. */
 data class NasBackupFile(val name: String, val device: String, val at: Long, val bytes: Long?)
 
-private const val PREFIX = "OwnTV_"
+private const val PREFIX = "Kanaluma_"
+
+/** The app's name in version 6.0.0; its backups are still listed, restored and tidied. */
+private const val OLD_PREFIX = "OwnTV_"
 private const val SUFFIX = ".own"
 private const val STAMP = "yyyyMMdd-HHmmss"
 private const val KEEP = 14
@@ -41,8 +44,9 @@ internal fun backupName(device: String, at: Long): String = PREFIX + device + "_
 
 /** Null for any file this app did not name itself, so nothing else in the folder is ever listed or deleted. */
 internal fun parseBackupName(name: String, bytes: Long? = null): NasBackupFile? {
-    if (!name.startsWith(PREFIX) || !name.endsWith(SUFFIX)) return null
-    val body = name.removePrefix(PREFIX).removeSuffix(SUFFIX)
+    val prefix = listOf(PREFIX, OLD_PREFIX).firstOrNull(name::startsWith) ?: return null
+    if (!name.endsWith(SUFFIX)) return null
+    val body = name.removePrefix(prefix).removeSuffix(SUFFIX)
     val device = body.substringBeforeLast('_', "")
     val stamp = body.substringAfterLast('_')
     if (device.isEmpty() || stamp.length != STAMP.length) return null

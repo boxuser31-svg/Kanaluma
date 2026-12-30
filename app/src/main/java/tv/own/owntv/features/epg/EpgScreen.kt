@@ -262,7 +262,8 @@ fun EpgScreen(
     // goes to the first group that is on.
     LaunchedEffect(railItems, categoryFilter, liveMode) {
         val key = categoryFilter ?: LiveKey.All
-        if (liveMode) return@LaunchedEffect
+        // Before the opening category is placed there is nothing to correct, and this must not get in first.
+        if (liveMode || !vm.opened) return@LaunchedEffect
         val rail = kotlinx.coroutines.withTimeoutOrNull(5_000) { liveVm.completeRail() } ?: return@LaunchedEffect
         if (rail.none { it.key == key }) vm.placeCategoryFilter(LiveViewModel.fallbackKey(rail))
     }

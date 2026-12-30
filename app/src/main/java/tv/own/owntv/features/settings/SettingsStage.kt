@@ -63,6 +63,7 @@ import androidx.tv.material3.Text
 import tv.own.owntv.R
 import tv.own.owntv.features.live.edgeScrollSpec
 import tv.own.owntv.ui.components.OwnTVIcon
+import tv.own.owntv.ui.components.TouchScreen
 import tv.own.owntv.ui.stage.StageKeyHints
 import tv.own.owntv.ui.stage.StageSearchField
 import tv.own.owntv.ui.stage.StageStepper
@@ -153,6 +154,29 @@ class SettingsPanelState {
     var editor by mutableStateOf<PanelEditor?>(null)
     /** The row that opened [editor]: focus goes back to it when the list closes. */
     var opener: FocusRequester? = null
+    /** The row a finger chose. A tap focuses nothing, so the panel follows this row instead; null with a remote. */
+    var touched by mutableStateOf<Any?>(null)
+}
+
+/**
+ * Puts the row [self] in the panel: the focused one, or the one last tapped. A phone or tablet starts on
+ * the page's first row, as a remote does, so a playlist's Edit and a form's Save are there without focus.
+ */
+@Composable
+private fun PublishRowHelp(panel: SettingsPanelState?, self: Any, help: SettingHelp?, focused: Boolean, keepPanel: Boolean) {
+    if (panel == null) return
+    val touched = panel.touched
+    val shown = if (touched == null) focused || keepPanel else focused || touched === self
+    if (shown || (touched == null && help != null && TouchScreen.present)) androidx.compose.runtime.SideEffect {
+        // Rows run in page order: on a page nobody touched yet, the first one takes the panel.
+        if (panel.touched == null && !shown) { if (panel.help == null) panel.touched = self else return@SideEffect }
+        // A keyboard's focus takes over from the finger.
+        if (focused && panel.touched != null) panel.touched = self
+        if (panel.touched == null || panel.touched === self) panel.help = help
+    }
+    androidx.compose.runtime.DisposableEffect(panel) {
+        onDispose { if (panel.touched === self) { panel.touched = null; panel.help = null } }
+    }
 }
 
 val LocalSettingsPanel = staticCompositionLocalOf<SettingsPanelState?> { null }
@@ -656,9 +680,18 @@ fun StageSettingRow(
     var longAt by remember { mutableLongStateOf(0L) }
     val stepLayoutDirection = LocalLayoutDirection.current
     val self = remember { FocusRequester() }
+    var hasFocus by remember { mutableStateOf(false) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    // Its actions are only in the panel: a held finger shows them where a tap opens something else.
+    val hold = onLongClick ?: if (TouchScreen.present && help?.extra != null) ({ panel?.touched = self }) else null
     StageSurface(
         onClick = {
             if (android.os.SystemClock.uptimeMillis() - longAt > 800) {
+                if (!hasFocus) {
+                    panel?.touched = self
+                    // A field still being typed in is done; its row would keep the panel.
+                    if (TouchScreen.present) focusManager.clearFocus()
+                }
                 // A choice list this opens in the panel hands focus back here when it closes.
                 panel?.opener = self
                 onClick()
@@ -669,9 +702,10 @@ fun StageSettingRow(
         enabled = enabled,
         // A span member, or the row whose actions the panel is showing while focus is in them.
         // …or the row whose choices are open in the panel.
-        idle = if (marked || keepPanel || (panel?.editor != null && panel.opener === self)) Modifier.background(a.accent.copy(alpha = 0.14f), RoundedCornerShape(StageRadii.Row.lookCorner)) else Modifier,
-        onLongClick = onLongClick?.let { l -> { longAt = android.os.SystemClock.uptimeMillis(); l() } },
+        idle = if (marked || (keepPanel && panel?.touched == null) || panel?.touched === self || (panel?.editor != null && panel.opener === self)) Modifier.background(a.accent.copy(alpha = 0.14f), RoundedCornerShape(StageRadii.Row.lookCorner)) else Modifier,
+        onLongClick = hold?.let { l -> { longAt = android.os.SystemClock.uptimeMillis(); l() } },
         modifier = modifier
+            .onFocusChanged { hasFocus = it.isFocused }
             .focusRequester(self)
             .fillMaxWidth()
             .height(84.mpx)
@@ -686,7 +720,7 @@ fun StageSettingRow(
             ),
     ) { focused ->
         // While focused the panel follows this row, value changes included.
-        if ((focused || keepPanel) && panel != null) androidx.compose.runtime.SideEffect { panel.help = help }
+        PublishRowHelp(panel, self, help, focused, keepPanel)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 22.mpx),
             horizontalArrangement = Arrangement.spacedBy(18.mpx),
@@ -963,7 +997,7 @@ fun StageFieldRow(
     }
     val fieldLayoutDirection = LocalLayoutDirection.current
     StageSurface(
-        onClick = { editing = true },
+        onClick = { panel?.touched?.let { panel.touched = rowFocus }; editing = true },
         radius = StageRadii.Row,
         focusStyle = StageFocus.FX,
         // While the keyboard is up the field holds focus, so the row keeps its focused look itself.
@@ -986,7 +1020,7 @@ fun StageFieldRow(
             if (password) HorizontalDirection.END.arrow(fieldLayoutDirection) to stringResource(if (shown) R.string.common_hide else R.string.common_show) else submitHint,
             stringResource(R.string.common_back) to (backLabel ?: stringResource(R.string.common_nav_settings)),
         )
-        if ((focused || editing) && panel != null && help != null) androidx.compose.runtime.SideEffect { panel.help = help.copy(hints = hints) }
+        if (help != null) PublishRowHelp(panel, rowFocus, help.copy(hints = hints), focused || editing, keepPanel = false)
         val lit = focused || editing
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 22.mpx),

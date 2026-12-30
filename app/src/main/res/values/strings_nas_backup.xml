@@ -37,6 +37,14 @@
     <string name="nas_sync_off">Sync devices: off</string>
     <string name="nas_sync_now">Sync now</string>
     <string name="nas_sync_intro">Turn on Sync devices to keep playlists, favourites, history and guide choices the same on every device. Choose the same folder and password on each one.</string>
+    <string name="nas_settings_on">Sync settings: on</string>
+    <string name="nas_settings_off">Sync settings: off</string>
+    <string name="nas_settings_title">Sync settings</string>
+    <string name="nas_settings_body">Shares colours, layout, sorting, audio and subtitle languages and the playlists shown with your other devices that have this on. Video, sound, screen size and network settings stay on each device.</string>
+    <string name="nas_settings_give">Use this device\'s settings on all</string>
+    <string name="nas_settings_give_line">The other devices take over the settings of this one</string>
+    <string name="nas_settings_take">Use the other devices\' settings here</string>
+    <string name="nas_settings_take_line">This device takes over what the others share. Its own settings are backed up first</string>
     <string name="nas_sync_busy">Syncing with your other devices…</string>
     <string name="nas_sync_alone">Sync is on. No other device in this folder yet: set up the same folder and password on it and turn on Sync devices</string>
     <string name="nas_sync_names">Another device syncs here, but its profile has a different name. Give both profiles the same name to sync them</string>

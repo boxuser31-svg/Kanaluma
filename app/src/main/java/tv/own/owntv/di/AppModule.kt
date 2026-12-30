@@ -228,6 +228,7 @@ val appModule = module {
     viewModelOf(::SettingsPinViewModel)
     viewModelOf(::CustomizeItemsViewModel)
     viewModelOf(::BackupViewModel)
+    single { tv.own.owntv.features.nasbackup.SettingsShare(get(), get(), get()) }
     single { tv.own.owntv.features.nasbackup.NasBackupStore(get()) }
     single { tv.own.owntv.features.nasbackup.NasUpload(get(), get(), get()) }
     single { tv.own.owntv.features.nasbackup.NasBackup(get(), get(), get(), get(), get(), get(), get()) }

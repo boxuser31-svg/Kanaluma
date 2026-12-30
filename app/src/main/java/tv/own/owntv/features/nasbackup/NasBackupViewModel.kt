@@ -35,6 +35,7 @@ class NasBackupViewModel(
         data class Browse(val server: DownloadServerProfile, val path: List<String>, val folders: List<String>) : Step
         data object Profiles : Step
         data object Password : Step
+        data object ShareSettings : Step
         data class Files(val server: DownloadServerProfile, val folders: List<String>, val files: List<NasBackupFile>) : Step
     }
 
@@ -152,6 +153,14 @@ class NasBackupViewModel(
 
     fun backUpNow() = run { nas.backUp() }
     fun toggleDaily() = store.setDaily(!config.value.daily)
+
+    fun toggleSettings() { if (sync.status.value.settings) run { sync.shareSettings(null) } else go(Step.ShareSettings) }
+    /** A backup first here too: settings taken from another device can then be put back. */
+    fun shareSettings(how: SettingsStart) = run {
+        nas.backUp()
+        sync.shareSettings(how)
+        _step.value = null
+    }
 
     private suspend fun showFiles(profile: DownloadServerProfile, folders: List<String>) {
         _step.value = Step.Files(profile, folders, nas.list(profile, folders))

@@ -729,6 +729,7 @@ fun EpgScreen(
                         else maxOf(38f, (state.channels.maxOfOrNull { it.number?.toString()?.length ?: 0 } ?: 0) * 11f).mpx
                     GuideRuler(
                         windowStart = state.windowStart, windowEnd = state.windowEnd, now = liveNow, scrollPx = readScrollPx,
+                        width = timelineW,
                         modifier = Modifier.padding(start = gx).width(timelineW).height(40.mpx),
                     )
                     CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides edgeScrollSpec) {
@@ -1008,7 +1009,8 @@ private fun GuideRow(
     // Cache peek first, so a row scrolled back into view draws at once; a miss reads this one channel.
     val cacheRevision by vm.cacheRevision.collectAsStateWithLifecycle()
     val programmes by produceState(initialValue = vm.cachedProgrammes(channel), channel.id, windowStart, cacheRevision) {
-        value = vm.cachedProgrammes(channel) ?: vm.programmesFor(channel)
+        // From the cache too: asking is also what reads the rows below this one ahead.
+        value = vm.programmesFor(channel)
         // Still empty: ask again a little later, twice, before the row settles on "No program".
         repeat(2) {
             if (value?.isNotEmpty() == true) return@produceState

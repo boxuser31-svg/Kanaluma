@@ -58,7 +58,7 @@ fi
 
 if [[ -z $core && -f $tmp/app/tools/core-commit ]]; then
     core="$tmp/core"
-    bash tools/clone-core.sh "$(cat "$tmp/app/tools/core-commit")" "$core"
+    CORE_PATCHES="$tmp/app/tools/core-patches" bash tools/clone-core.sh "$(cat "$tmp/app/tools/core-commit")" "$core"
 fi
 
 variant=release

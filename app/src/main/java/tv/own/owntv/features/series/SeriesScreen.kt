@@ -403,6 +403,9 @@ private fun SeriesGrid(
                 .filter { it.posterUrl.isNullOrBlank() }
         }.distinctUntilChanged().collect { vm.onPosterlessVisible(it) }
     }
+    tv.own.owntv.ui.components.PreloadPosters(effectiveGridState, effectiveListState, usesList, series.itemCount) { i ->
+        if (i < series.itemCount) series.peek(i)?.let { it.posterUrl?.takeIf { u -> u.isNotBlank() } ?: cachedPosters[it.id] } else null
+    }
 
     // Back from a show's episodes: scroll the grid to the poster you opened, then focus it. It may be
     // far down and not composed, so without scrolling the focus request fails and focus falls to the

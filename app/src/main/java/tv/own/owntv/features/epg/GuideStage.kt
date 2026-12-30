@@ -249,6 +249,14 @@ internal fun GuideProgrammeBlock(
     }
 }
 
+/** The half hours the ruler draws when [firstShown] half hours are scrolled past and [shown] fit; none within 12 minutes of [now]. */
+internal fun rulerTimes(windowStart: Long, windowEnd: Long, now: Long, firstShown: Int, shown: Int): List<Long> {
+    val slotMs = GuideGridDefaults.SlotMin * 60_000L
+    val first = windowStart + (slotMs - windowStart % slotMs) % slotMs
+    return (maxOf(0, firstShown - 1)..firstShown + shown + 1).map { first + it * slotMs }
+        .filter { it < windowEnd && kotlin.math.abs(it - now) > 12 * 60_000L }
+}
+
 /**
  * The ruler above the grid: a time every half hour (17/700 muted, tabular), none within 12 minutes of
  * now, and the accent chip on the now-line ("19:07"). Drawn from the shared scroll position.
@@ -259,20 +267,23 @@ internal fun GuideRuler(
     windowEnd: Long,
     now: Long,
     scrollPx: () -> Int,
+    width: Dp,
     modifier: Modifier = Modifier,
 ) {
     val formatTime = rememberSystemTimeFormatter()
     val a = stageAccent
-    val slotMs = GuideGridDefaults.SlotMin * 60_000L
-    val first = windowStart + (slotMs - windowStart % slotMs) % slotMs
-    val times = generateSequence(first) { it + slotMs }.takeWhile { it < windowEnd }
-        .filter { kotlin.math.abs(it - now) > 12 * 60_000L }.toList()
+    // Only the times in view, and one more on each side: a guide with a week of catch-up has about 500 of them,
+    // and laying them all out held up the opening of the guide.
+    val slotPx = with(androidx.compose.ui.platform.LocalDensity.current) { GuideGridDefaults.PxPerMin.toPx() } * GuideGridDefaults.SlotMin
+    val slotsShown = (with(androidx.compose.ui.platform.LocalDensity.current) { width.toPx() } / slotPx).toInt() + 1
+    val firstShown by remember(slotPx) { androidx.compose.runtime.derivedStateOf { (scrollPx() / slotPx).toInt() } }
+    val times = rulerTimes(windowStart, windowEnd, now, firstShown, slotsShown)
     val nowIn = now in windowStart..windowEnd
     Layout(
         modifier = modifier,
         content = {
             times.forEach { t ->
-                Text(formatTime(t), style = stageText(17, 700).copy(fontFeatureSettings = Tabular), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                androidx.compose.runtime.key(t) { Text(formatTime(t), style = stageText(17, 700).copy(fontFeatureSettings = Tabular), color = StageColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             if (nowIn) {
                 Text(
